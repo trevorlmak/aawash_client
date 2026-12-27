@@ -19,7 +19,10 @@ export default function EditRoom() {
   useEffect(() => {
     const fetchRoom = async () => {
       try {
-        const res = await fetch(`${API}/landlord/my-rooms`);
+        const token = localStorage.getItem("token");
+        const res = await fetch(`${API}/landlord/my-rooms`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
         const data = await res.json();
         const room = data.rooms.find((r) => r._id === roomId);
         if (room) {
