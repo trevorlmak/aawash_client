@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { Camera, Save } from "lucide-react";
 import toast from "react-hot-toast";
 import API from "../utils/api";
-import Navbar from "../components/Navbar";
+import AuthLayout from "../components/AuthLayout";
 
 export default function EditProfile() {
-  const [form, setForm] = useState({ firstName: "", lastName: "" });
+  const [form, setForm] = useState({ firstName: "", lastName: "", phone: "" });
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -19,7 +20,11 @@ export default function EditProfile() {
         });
         if (!res.ok) return;
         const data = await res.json();
-        setForm({ firstName: data.firstName || "", lastName: data.lastName || "" });
+        setForm({
+          firstName: data.firstName || "",
+          lastName: data.lastName || "",
+          phone: data.phone || "",
+        });
       } catch {
         toast.error("Failed to load profile");
       }
@@ -35,6 +40,7 @@ export default function EditProfile() {
       const body = new FormData();
       body.append("firstName", form.firstName);
       body.append("lastName", form.lastName);
+      body.append("phone", form.phone);
       if (file) body.append("profilePicture", file);
 
       const res = await fetch(`${API}/auth/update-profile`, {
@@ -42,7 +48,13 @@ export default function EditProfile() {
         headers: { Authorization: `Bearer ${token}` },
         body,
       });
-      const data = await res.json();
+      const text = await res.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        data = { message: `Server error (${res.status})` };
+      }
       if (!res.ok) {
         toast.error(data.message || "Failed to update profile");
         return;
@@ -57,50 +69,71 @@ export default function EditProfile() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <Navbar />
-      <div className="max-w-lg mx-auto p-6 py-12">
-        <h2 className="text-3xl font-bold text-gray-800 mb-6">Edit Profile</h2>
-        <form onSubmit={handleSubmit} className="bg-white p-6 rounded-lg shadow space-y-4">
-          <input
-            name="firstName"
-            placeholder="First Name"
-            value={form.firstName}
-            onChange={(e) => setForm({ ...form, firstName: e.target.value })}
-            className="w-full p-3 border rounded"
-            required
-          />
-          <input
-            name="lastName"
-            placeholder="Last Name"
-            value={form.lastName}
-            onChange={(e) => setForm({ ...form, lastName: e.target.value })}
-            className="w-full p-3 border rounded"
-            required
-          />
-          <input
-            type="file"
-            accept="image/*"
-            onChange={(e) => setFile(e.target.files?.[0] || null)}
-            className="w-full text-sm"
-          />
-          <div className="flex gap-3">
-            <button
-              type="submit"
-              disabled={loading}
-              className="bg-blue-600 text-white px-6 py-3 rounded hover:bg-blue-700 disabled:opacity-50"
-            >
-              {loading ? "Saving..." : "Save Changes"}
-            </button>
-            <Link
-              to="/profile"
-              className="px-6 py-3 border rounded text-gray-700 hover:bg-gray-100"
-            >
-              Cancel
-            </Link>
-          </div>
-        </form>
+    <AuthLayout caption="Keep your profile up to date so landlords and tenants can reach you.">
+      <div className="auth-container w-full max-w-lg">
+        <span className="eyebrow">Account settings</span>
+        <h2 className="page-title mb-2">Edit Profile</h2>
+        <p className="page-subtitle mb-8">Update your name and profile picture.</p>
+
+        <div className="card p-7 sm:p-8">
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="label">First name</label>
+                <input
+                  value={form.firstName}
+                  onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+                  className="input"
+                  required
+                />
+              </div>
+              <div>
+                <label className="label">Last name</label>
+                <input
+                  value={form.lastName}
+                  onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+                  className="input"
+                  required
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="label">Phone number <span className="text-slate-400 font-normal">(contact info)</span></label>
+              <input
+                type="tel"
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                placeholder="+977 98XXXXXXXX"
+                className="input"
+              />
+            </div>
+
+            <div>
+              <label className="label">Profile picture</label>
+              <label className="flex items-center justify-center gap-2 border-2 border-dashed border-slate-200 rounded-xl p-5 cursor-pointer hover:border-slate-400 hover:bg-slate-50 transition">
+                <Camera size={20} className="text-accent" />
+                <span className="text-sm text-slate-600 font-medium">
+                  {file ? file.name : "Click to choose an image"}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setFile(e.target.files?.[0] || null)}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            <div className="flex gap-3 pt-2">
+              <button type="submit" disabled={loading} className="btn-primary flex-1">
+                <Save size={16} /> {loading ? "Saving..." : "Save Changes"}
+              </button>
+              <Link to="/profile" className="btn-secondary">Cancel</Link>
+            </div>
+          </form>
+        </div>
       </div>
-    </div>
+    </AuthLayout>
   );
 }

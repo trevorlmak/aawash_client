@@ -3,10 +3,12 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import {
   Home, BedDouble, MapPin, MessageSquare,
   LogIn, UserPlus, Menu, X, User, Settings,
-  LayoutDashboard, ChevronDown, ChevronRight
+  LayoutDashboard, ChevronDown, ChevronRight, LogOut,
+  Building2, CalendarDays, ClipboardList, Users, Wallet, ShieldCheck,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import API from "../utils/api";
+import NotificationCenter from "./NotificationCenter";
 
 export default function Navbar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -25,8 +27,19 @@ export default function Navbar() {
       const res = await fetch(`${API}/auth/profile`, {
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (res.status === 401) {
+        localStorage.removeItem("token");
+        localStorage.removeItem("role");
+        setUser(null);
+        return;
+      }
       const data = await res.json();
-      setUser(data);
+      if (res.ok) {
+        setUser(data);
+        if (data.role) localStorage.setItem("role", data.role);
+      } else {
+        setUser(null);
+      }
     } catch {
       setUser(null);
     }
@@ -47,235 +60,274 @@ export default function Navbar() {
   useEffect(() => {
     fetchProfile();
     fetchUnreadCount();
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const onUnreadUpdated = () => fetchUnreadCount();
+    window.addEventListener("unreadUpdated", onUnreadUpdated);
+    return () => window.removeEventListener("unreadUpdated", onUnreadUpdated);
   }, []);
 
   useEffect(() => {
-    if (location.pathname === "/chat") {
-      setUnreadCount(0);
-    }
-  }, [location]);
+    setShowDropdown(false);
+    setIsMobileMenuOpen(false);
+  }, [location.pathname]);
 
   const handleLogout = () => {
     localStorage.removeItem("token");
+    localStorage.removeItem("role");
     setUser(null);
     toast.success("Logged out successfully");
     navigate("/");
   };
 
-  const handleSwitchRole = async (role) => {
-    try {
-      const token = localStorage.getItem("token");
-      const res = await fetch(`${API}/auth/switch-role`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ role }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        toast.success(data.message);
-        fetchProfile();
-        navigate(role === "landlord" ? "/landlord/dashboard" : "/tenant/dashboard");
-      } else {
-        toast.error(data.message);
-      }
-    } catch {
-      toast.error("Failed to switch role");
-    }
-  };
+  const role = user?.role || (localStorage.getItem("token") ? localStorage.getItem("role") : null);
+  const links =
+    role === "landlord"
+      ? [
+          { to: "/landlord/dashboard", label: "Dashboard", icon: LayoutDashboard },
+          { to: "/landlord/my-rooms", label: "Properties", icon: Building2 },
+          { to: "/landlord/visits", label: "Visits", icon: CalendarDays },
+          { to: "/landlord/bookings", label: "Bookings", icon: ClipboardList },
+          { to: "/landlord/tenants", label: "Tenants", icon: Users },
+          { to: "/landlord/earnings", label: "Earnings", icon: Wallet },
+          { to: "/chat", label: "Chat", icon: MessageSquare },
+        ]
+      : role === "admin"
+        ? [
+            { to: "/admin/dashboard", label: "Admin Panel", icon: ShieldCheck },
+            { to: "/chat", label: "Chat", icon: MessageSquare },
+          ]
+        : [
+            { to: "/", label: "Home", icon: Home },
+            { to: "/room", label: "Listings", icon: BedDouble },
+            { to: "/map", label: "Map", icon: MapPin },
+            { to: "/chat", label: "Chat", icon: MessageSquare },
+          ];
+  const homePath =
+    role === "landlord"
+      ? "/landlord/dashboard"
+      : role === "admin"
+        ? "/admin/dashboard"
+        : "/";
+
+  const isActive = (to) => location.pathname === to;
 
   const navLinks = (
     <>
-      <li>
-        <Link to="/" className="flex items-center gap-1 hover:text-blue-600">
-          <Home size={18} /> Home
-        </Link>
-      </li>
-      <li>
-        <Link to="/room" className="flex items-center gap-1 hover:text-blue-600">
-          <BedDouble size={18} /> Listings
-        </Link>
-      </li>
-      <li>
-        <Link to="/map" className="flex items-center gap-1 hover:text-blue-600">
-          <MapPin size={18} /> Map
-        </Link>
-      </li>
-      <li className="relative">
-        <Link to="/chat" className="flex items-center gap-1 hover:text-blue-600">
-          <MessageSquare size={18} /> Chat
-          {unreadCount > 0 && (
-            <span className="absolute -top-1 -right-3 bg-red-600 text-white text-xs rounded-full px-1.5">
-              {unreadCount}
-            </span>
-          )}
-        </Link>
-      </li>
+      {links.map(({ to, label, icon: Icon }) => (
+        <li key={to}>
+          <Link
+            to={to}
+            className={`flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${
+              isActive(to)
+                ? "bg-blue-50 text-accent"
+                : "text-slate-600 hover:text-accent hover:bg-slate-100"
+            }`}
+          >
+            <Icon size={16} />
+            {label}
+            {to === "/chat" && unreadCount > 0 && (
+              <span className="ml-0.5 bg-rose-500 text-white text-[10px] font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1">
+                {unreadCount}
+              </span>
+            )}
+          </Link>
+        </li>
+      ))}
     </>
   );
 
-  return (
-    <nav className="bg-white shadow px-6 py-3">
-      <div className="max-w-7xl mx-auto flex items-center justify-between">
-        <Link to="/" className="flex items-center space-x-3">
-          <img src="/logo.png" alt="logo" className="h-12 w-12 object-contain" />
-          <span className="text-2xl font-extrabold text-gray-800 tracking-wide">Aawash</span>
-        </Link>
+  const userMenu = user && (
+    <div className="relative">
+      <button
+        onClick={() => setShowDropdown(!showDropdown)}
+        className="flex items-center gap-2.5 pl-1.5 pr-3 py-1.5 rounded-full border border-slate-200 hover:border-slate-300 hover:bg-slate-50 transition"
+      >
+        <img
+          src={user.profilePicture || "/avatar.png"}
+          alt="profile"
+          className="h-8 w-8 rounded-full object-cover border border-slate-200"
+        />
+        <span className="text-sm font-semibold text-slate-700">{user.firstName}</span>
+        <ChevronDown size={15} className={`text-slate-400 transition-transform ${showDropdown ? "rotate-180" : ""}`} />
+      </button>
 
-        <ul className="hidden md:flex space-x-6 font-medium text-gray-700 items-center">
-          {navLinks}
-        </ul>
+      {showDropdown && (
+        <div className="absolute right-0 mt-3 w-64 bg-white rounded-xl border border-slate-200/80 shadow-soft p-2 z-50">
+          <div className="px-3 py-2.5 border-b border-slate-100 mb-1">
+            <p className="font-semibold text-slate-900">{user.firstName} {user.lastName}</p>
+            <p className="text-xs text-slate-500 truncate">{user.email}</p>
+            <span className="badge bg-blue-50 text-accent capitalize mt-2">{user.role}</span>
+          </div>
 
-        <div className="hidden md:flex items-center gap-4">
-          {user ? (
-            <div className="relative">
-              <button
-                onClick={() => setShowDropdown(!showDropdown)}
-                className="flex items-center gap-2 text-sm font-medium text-gray-700 hover:text-blue-600"
-              >
-                <img
-                  src={user.profilePicture || "/avatar.png"}
-                  alt="profile"
-                  className="h-9 w-9 rounded-full object-cover border"
-                />
-                {user.firstName}
-                <ChevronDown size={16} />
-              </button>
-
-              {showDropdown && (
-                <div className="absolute right-0 mt-2 w-56 bg-white border rounded shadow z-50">
-                  <div className="px-4 py-2 text-sm text-gray-800 font-medium border-b">
-                    {user.firstName} {user.lastName}
-                  </div>
-
-                  <button
-                    onClick={() => setShowDashboardSubmenu(!showDashboardSubmenu)}
-                    className="flex items-center justify-between w-full px-4 py-2 text-sm hover:bg-gray-100 text-gray-700"
-                  >
-                    <span className="flex items-center gap-2">
-                      <LayoutDashboard size={16} /> Dashboard
-                    </span>
-                    <ChevronRight size={16} className={`${showDashboardSubmenu ? "rotate-90" : ""} transition`} />
-                  </button>
-                  {showDashboardSubmenu && (
-                    <div className="pl-8">
-                      {user.role === "tenant" && (
-                        <Link to="/tenant/dashboard" className="block py-1 text-blue-600 hover:underline">
-                          Tenant Dashboard
-                        </Link>
-                      )}
-                      {user.role === "landlord" && (
-                        <Link to="/landlord/dashboard" className="block py-1 text-blue-600 hover:underline">
-                          Landlord Dashboard
-                        </Link>
-                      )}
-                    </div>
-                  )}
-
-                  <Link to="/profile" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2">
-                    <User size={16} /> View Profile
+          <button
+            onClick={() => setShowDashboardSubmenu(!showDashboardSubmenu)}
+            className="flex items-center justify-between w-full px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <span className="flex items-center gap-2"><LayoutDashboard size={16} /> Dashboard</span>
+            <ChevronRight size={15} className={`transition-transform ${showDashboardSubmenu ? "rotate-90" : ""}`} />
+          </button>
+          {showDashboardSubmenu && (
+            <div className="pl-9 pb-1 space-y-1">
+              {user.role === "tenant" && (
+                <>
+                  <Link to="/tenant/dashboard" className="block py-1.5 text-sm text-accent hover:underline">
+                    Tenant Dashboard
                   </Link>
-                  <Link to="/profile/edit" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2">
-                    <Settings size={16} /> Edit Profile
+                  <Link to="/tenant/bookings" className="block py-1.5 text-sm text-slate-700 hover:text-accent">
+                    My Bookings
                   </Link>
-
-                  {["tenant", "landlord"].includes(user.role) &&
-                    ["tenant", "landlord"].filter(r => r !== user.role).map(role => (
-                      <button
-                        key={role}
-                        onClick={() => handleSwitchRole(role)}
-                        className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                      >
-                        Switch to {role.charAt(0).toUpperCase() + role.slice(1)}
-                      </button>
-                    ))
-                  }
-
-                  <button
-                    onClick={() => setShowLogoutModal(true)}
-                    className="block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-100"
-                  >
-                    Logout
-                  </button>
-                </div>
+                  <Link to="/tenant/visits" className="block py-1.5 text-sm text-slate-700 hover:text-accent">
+                    My Visits
+                  </Link>
+                </>
+              )}
+              {user.role === "landlord" && (
+                <>
+                  <Link to="/landlord/dashboard" className="block py-1.5 text-sm text-accent hover:underline">
+                    Landlord Dashboard
+                  </Link>
+                  <Link to="/landlord/add-room" className="block py-1.5 text-sm text-slate-700 hover:text-accent">
+                    List Your Property
+                  </Link>
+                  <Link to="/landlord/bookings" className="block py-1.5 text-sm text-slate-700 hover:text-accent">
+                    Booking Requests
+                  </Link>
+                  <Link to="/landlord/visits" className="block py-1.5 text-sm text-slate-700 hover:text-accent">
+                    Visit Requests
+                  </Link>
+                  <Link to="/landlord/tenants" className="block py-1.5 text-sm text-slate-700 hover:text-accent">
+                    Tenants &amp; Agreements
+                  </Link>
+                  <Link to="/landlord/earnings" className="block py-1.5 text-sm text-slate-700 hover:text-accent">
+                    Earnings &amp; Payouts
+                  </Link>
+                </>
+              )}
+              {user.role === "admin" && (
+                <Link to="/admin/dashboard" className="block py-1.5 text-sm text-accent hover:underline">
+                  Admin Panel
+                </Link>
               )}
             </div>
+          )}
+
+          <Link to="/profile" className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-slate-700 hover:bg-slate-50">
+            <User size={16} /> View Profile
+          </Link>
+          <Link to="/profile/edit" className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-slate-700 hover:bg-slate-50">
+            <Settings size={16} /> Edit Profile
+          </Link>
+
+          <div className="border-t border-slate-100 mt-1 pt-1">
+            <button
+              onClick={() => setShowLogoutModal(true)}
+              className="flex items-center gap-2 w-full px-3 py-2 rounded-xl text-sm font-medium text-rose-600 hover:bg-rose-50"
+            >
+              <LogOut size={16} /> Logout
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <nav className="sticky top-0 z-40 bg-white border-b border-slate-200/70 shadow-sm">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+        <Link to={homePath} className="flex items-center gap-3 group shrink-0">
+          <div className="h-10 w-10 rounded-lg bg-ink flex items-center justify-center text-white font-extrabold text-lg group-hover:bg-slate-800 transition-colors">
+            A
+          </div>
+          <span className="text-xl font-extrabold tracking-tight text-slate-900">Aawash</span>
+        </Link>
+
+        <ul className="hidden lg:flex items-center gap-0.5">{navLinks}</ul>
+
+        <div className="hidden lg:flex items-center gap-3 shrink-0">
+          {user ? (
+            <>
+              <NotificationCenter />
+              {userMenu}
+            </>
           ) : (
             <>
-              <Link to="/login" className="flex items-center gap-1 px-4 py-2 border border-blue-600 text-blue-600 rounded hover:bg-blue-600 hover:text-white transition">
-                <LogIn size={18} /> Login
+              <Link to="/login" className="btn-secondary !px-4 !py-2 !text-sm">
+                <LogIn size={16} /> Login
               </Link>
-              <Link to="/register" className="flex items-center gap-1 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition">
-                <UserPlus size={18} /> SignUp
+              <Link to="/register" className="btn-primary !px-4 !py-2 !text-sm !shadow-none">
+                <UserPlus size={16} /> Sign Up
               </Link>
             </>
           )}
         </div>
 
-        <button className="md:hidden" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>
-          {isMobileMenuOpen ? <X size={28} /> : <Menu size={28} />}
+        <button
+          className="lg:hidden p-2 rounded-xl text-slate-700 hover:bg-slate-100"
+          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+          aria-label="Toggle menu"
+        >
+          {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
         </button>
       </div>
 
       {isMobileMenuOpen && (
-        <div className="md:hidden mt-3 space-y-4">
-          <ul className="flex flex-col space-y-3 text-gray-700 font-medium">{navLinks}</ul>
-
-          {user && (
-            <div className="border-t pt-4 space-y-2 text-sm text-gray-700">
-              <div className="flex items-center gap-3 px-2">
-                <img src={user.profilePicture || "/avatar.png"} alt="avatar" className="h-9 w-9 rounded-full border object-cover" />
-                <div>
-                  <div className="font-semibold">{user.firstName}</div>
-                  <div className="text-xs text-gray-500">{user.email}</div>
-                </div>
+        <div className="lg:hidden border-t border-slate-200 bg-white px-4 py-4 space-y-4 shadow-sm">
+          <ul className="space-y-1">{navLinks}</ul>
+          {user ? (
+            <div className="border-t border-slate-100 pt-4 space-y-2 text-sm">
+              <div className="flex items-center justify-between">
+                <p className="font-semibold text-slate-800">{user.firstName} {user.lastName}</p>
+                <NotificationCenter />
               </div>
-
-              <div className="px-4">
-                <div className="font-medium mb-1">Dashboard</div>
-                {user.role === "tenant" && (
-                  <Link to="/tenant/dashboard" className="block py-1 text-blue-600 hover:underline">Tenant Dashboard</Link>
-                )}
-                {user.role === "landlord" && (
-                  <Link to="/landlord/dashboard" className="block py-1 text-blue-600 hover:underline">Landlord Dashboard</Link>
-                )}
-              </div>
-
-              <Link to="/profile" className="block px-4 py-1 hover:bg-gray-100 rounded">View Profile</Link>
-              <Link to="/profile/edit" className="block px-4 py-1 hover:bg-gray-100 rounded">Edit Profile</Link>
-
-              {["tenant", "landlord"].includes(user.role) &&
-                ["tenant", "landlord"].filter(r => r !== user.role).map(role => (
-                  <button
-                    key={role}
-                    onClick={() => handleSwitchRole(role)}
-                    className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                  >
-                    Switch to {role.charAt(0).toUpperCase() + role.slice(1)}
-                  </button>
-                ))
-              }
-
-              <button onClick={() => setShowLogoutModal(true)} className="block w-full text-left px-4 py-2 text-red-600 hover:bg-red-100 rounded">
-                Logout
-              </button>
+              {user.role === "tenant" && (
+                <>
+                  <Link to="/tenant/dashboard" className="block py-1 text-accent">Tenant Dashboard</Link>
+                  <Link to="/tenant/bookings" className="block py-1 text-slate-600">My Bookings</Link>
+                  <Link to="/tenant/visits" className="block py-1 text-slate-600">My Visits</Link>
+                </>
+              )}
+              {user.role === "landlord" && (
+                <>
+                  <Link to="/landlord/dashboard" className="block py-1 text-accent">Landlord Dashboard</Link>
+                  <Link to="/landlord/add-room" className="block py-1 text-slate-600">List Your Property</Link>
+                  <Link to="/landlord/bookings" className="block py-1 text-slate-600">Booking Requests</Link>
+                  <Link to="/landlord/visits" className="block py-1 text-slate-600">Visit Requests</Link>
+                  <Link to="/landlord/tenants" className="block py-1 text-slate-600">Tenants &amp; Agreements</Link>
+                  <Link to="/landlord/earnings" className="block py-1 text-slate-600">Earnings &amp; Payouts</Link>
+                </>
+              )}
+              {user.role === "admin" && (
+                <Link to="/admin/dashboard" className="block py-1 text-accent">Admin Panel</Link>
+              )}
+              <Link to="/profile" className="block py-1 text-slate-600">View Profile</Link>
+              <Link to="/profile/edit" className="block py-1 text-slate-600">Edit Profile</Link>
+              <button onClick={() => setShowLogoutModal(true)} className="text-rose-600 font-medium">Logout</button>
+            </div>
+          ) : (
+            <div className="flex gap-2 border-t border-slate-100 pt-4">
+              <Link to="/login" className="btn-secondary flex-1 !py-2 !text-sm">Login</Link>
+              <Link to="/register" className="btn-primary flex-1 !py-2 !text-sm !shadow-none">Sign Up</Link>
             </div>
           )}
         </div>
       )}
 
       {showLogoutModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
-          <div className="bg-white p-6 rounded-lg shadow-xl max-w-sm w-full text-center">
-            <h2 className="text-lg font-semibold text-gray-800 mb-4">Are you sure you want to logout?</h2>
-            <div className="flex justify-center gap-4">
-              <button onClick={handleLogout} className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition">
-                Yes, Logout
-              </button>
-              <button onClick={() => setShowLogoutModal(false)} className="px-4 py-2 border border-gray-400 rounded hover:bg-gray-100 transition">
+        <div className="fixed inset-0 bg-slate-950/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-sm max-w-sm w-full p-6 text-center">
+            <div className="h-12 w-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto mb-4">
+              <LogOut size={22} />
+            </div>
+            <h3 className="text-lg font-bold text-slate-900 mb-1">Log out?</h3>
+            <p className="text-sm text-slate-500 mb-6">You can sign back in anytime.</p>
+            <div className="flex justify-center gap-3">
+              <button onClick={() => setShowLogoutModal(false)} className="btn-secondary flex-1 !py-2.5">
                 Cancel
+              </button>
+              <button onClick={handleLogout} className="btn-danger flex-1">
+                Yes, Logout
               </button>
             </div>
           </div>

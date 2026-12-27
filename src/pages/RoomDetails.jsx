@@ -1,10 +1,47 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { MapPin, Wifi, Car, Bath } from "lucide-react";
+import {
+  MapPin, Wifi, Car, Bath, ArrowLeft, Send, User, Tag, Home,
+  XCircle, CalendarDays, BedDouble, BadgeCheck,
+  Video, Compass, ShieldCheck, FileText, CreditCard, DoorOpen, ExternalLink, MessageSquare,
+} from "lucide-react";
 import toast from "react-hot-toast";
 import API from "../utils/api";
 import Navbar from "../components/Navbar";
 import Spinner from "../components/Spinner";
+import useMyBookings from "../hooks/useMyBookings";
+import { isActiveBooking, statusBadge, statusLabel } from "../utils/bookingStatus";
+
+const amenityIcons = { WiFi: Wifi, Parking: Car, "Attached Bathroom": Bath };
+const STEPS = ["Schedule visit", "Reserve", "Pay", "Sign agreement", "Move in"];
+
+function youtubeEmbed(url) {
+  try {
+    const u = new URL(url);
+    if (u.hostname.includes("youtube.com") && u.searchParams.get("v")) {
+      return `https://www.youtube.com/embed/${u.searchParams.get("v")}`;
+    }
+    if (u.hostname.includes("youtu.be")) {
+      return `https://www.youtube.com/embed/${u.pathname.slice(1)}`;
+    }
+  } catch {}
+  return null;
+}
+
+function isDirectVideo(url) {
+  if (!url) return false;
+  return /\.(mp4|webm|mov)(\?.*)?$/i.test(url) || url.includes("/video/upload/");
+}
+
+function getTokenUserId() {
+  try {
+    const token = localStorage.getItem("token");
+    if (!token) return null;
+    return JSON.parse(atob(token.split(".")[1]))?.id || null;
+  } catch {
+    return null;
+  }
+}
 
 export default function RoomDetails() {
   const { id } = useParams();
@@ -12,6 +49,35 @@ export default function RoomDetails() {
   const [room, setRoom] = useState(null);
   const [loading, setLoading] = useState(true);
   const [applying, setApplying] = useState(false);
+  const [selectedImage, setSelectedImage] = useState(0);
+  const [showVideo, setShowVideo] = useState(false);
+  const [showTour, setShowTour] = useState(false);
+  const [slots, setSlots] = useState([]);
+  const [visitForm, setVisitForm] = useState({ date: "", timeSlot: "", notes: "" });
+  const [visiting, setVisiting] = useState(false);
+  const [myVisit, setMyVisit] = useState(null);
+  const { bookings: myBookings, refresh: refreshBookings } = useMyBookings();
+
+  const myBooking = myBookings.find((b) => (b.room?._id || b.room) === id);
+  const activeBooking = myBooking && isActiveBooking(myBooking.status) ? myBooking : null;
+
+  const loadVisits = useCallback(async () => {
+    const token = localStorage.getItem("token");
+    if (!token || localStorage.getItem("role") !== "tenant") return;
+    try {
+      const [vRes, sRes] = await Promise.all([
+        fetch(`${API}/visits/my-visits`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${API}/visits/slots`),
+      ]);
+      if (vRes.ok) {
+        const data = await vRes.json();
+        const matching = (data.visits || []).filter((v) => (v.room?._id || v.room) === id);
+        const found = matching.find((v) => ["Requested", "Approved", "Completed"].includes(v.status)) || matching[0];
+        setMyVisit(found || null);
+      }
+      if (sRes.ok) setSlots((await sRes.json()).slots || []);
+    } catch {}
+  }, [id]);
 
   useEffect(() => {
     const fetchRoom = async () => {
@@ -27,7 +93,8 @@ export default function RoomDetails() {
       }
     };
     fetchRoom();
-  }, [id]);
+    loadVisits();
+  }, [id, loadVisits]);
 
   const handleApply = async () => {
     const token = localStorage.getItem("token");
@@ -48,6 +115,7 @@ export default function RoomDetails() {
         return;
       }
       toast.success("Booking request sent!");
+      refreshBookings();
     } catch {
       toast.error("Unable to connect to server");
     } finally {
@@ -55,97 +123,434 @@ export default function RoomDetails() {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <Navbar />
-      <div className="max-w-4xl mx-auto p-6">
-        {loading ? (
-          <Spinner />
-        ) : !room ? (
-          <div className="text-center mt-16">
-            <p className="text-gray-600 mb-4">Room not found.</p>
-            <Link to="/room" className="text-blue-600 hover:underline">
-              Back to listings
-            </Link>
-          </div>
-        ) : (
-          <div className="bg-white rounded-xl shadow overflow-hidden">
-            {room.images?.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-1 bg-gray-200">
-                {room.images.slice(0, 3).map((img, index) => (
-                  <img
-                    key={index}
-                    src={img}
-                    alt={`${room.title} ${index + 1}`}
-                    className="w-full h-64 object-cover"
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="h-64 bg-gray-200 flex items-center justify-center text-gray-500">
-                No images available
-              </div>
-            )}
+  const handleCancel = async () => {
+    if (!activeBooking || !window.confirm("Cancel this booking request?")) return;
+    setApplying(true);
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch(`${API}/tenant/bookings/${activeBooking._id}/cancel`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.message || "Failed to cancel booking");
+        return;
+      }
+      toast.success("Booking cancelled");
+      refreshBookings();
+    } catch {
+      toast.error("Unable to connect to server");
+    } finally {
+      setApplying(false);
+    }
+  };
 
-            <div className="p-6 space-y-4">
-              <div className="flex justify-between items-start gap-4">
-                <div>
-                  <h2 className="text-3xl font-bold text-gray-800">{room.title}</h2>
-                  <p className="text-gray-500 flex items-center gap-1 mt-1">
-                    <MapPin size={16} /> {room.locationName}
-                    {room.address ? ` — ${room.address}` : ""}
-                  </p>
+  const handleScheduleVisit = async (e) => {
+    e.preventDefault();
+    const token = localStorage.getItem("token");
+    if (!token) {
+      toast.error("Please log in to schedule a visit");
+      navigate("/login");
+      return;
+    }
+    setVisiting(true);
+    try {
+      const res = await fetch(`${API}/visits`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ roomId: id, ...visitForm }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.message || "Failed to schedule visit");
+        return;
+      }
+      toast.success("Visit request sent! The landlord will review it.");
+      loadVisits();
+    } catch {
+      toast.error("Unable to connect to server");
+    } finally {
+      setVisiting(false);
+    }
+  };
+
+  if (loading) return <div className="page-shell"><Navbar /><div className="page-container"><Spinner /></div></div>;
+  if (!room) {
+    return (
+      <div className="page-shell">
+        <Navbar />
+        <div className="page-container max-w-5xl">
+          <div className="empty-state">
+            <h3 className="font-bold text-slate-800 mb-1">Room not found</h3>
+            <p className="text-sm">This listing may no longer be available.</p>
+            <Link to="/room" className="btn-primary !mt-5">Browse Listings</Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const coords = room.location?.coordinates;
+  const mapSrc = coords
+    ? `https://maps.google.com/maps?q=${coords[1]},${coords[0]}&z=15&output=embed`
+    : `https://maps.google.com/maps?q=${encodeURIComponent(`${room.locationName} ${room.address || ""}`)}&z=14&output=embed`;
+  const videoEmbed = room.videoUrl ? youtubeEmbed(room.videoUrl) : null;
+  const activeVisit = myVisit && ["Requested", "Approved", "Completed"].includes(myVisit.status) ? myVisit : null;
+  const currentUserId = getTokenUserId();
+  const currentRole = localStorage.getItem("role");
+  const isRoomOwner = Boolean(currentUserId && room.owner?._id === currentUserId);
+  const isLandlordOrAdmin = currentRole === "landlord" || currentRole === "admin";
+  const activeStep = activeBooking?.status === "Paid"
+    ? (activeBooking?.agreement?.completedAt ? 4 : 3)
+    : ["Approved", "Confirmed"].includes(activeBooking?.status)
+      ? 2
+      : activeBooking?.status === "Applied"
+        ? 1
+        : activeVisit && ["Approved", "Completed"].includes(activeVisit.status)
+          ? 1
+          : 0;
+
+  return (
+    <div className="page-shell">
+      <Navbar />
+      <div className="page-container max-w-6xl">
+        <Link
+          to="/room"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-accent mb-6"
+        >
+          <ArrowLeft size={16} /> Back to listings
+        </Link>
+
+        {/* Step guide */}
+        <div className="card p-4 mb-6 overflow-x-auto">
+          <div className="flex items-center gap-2 min-w-max">
+            {STEPS.map((step, i) => (
+              <React.Fragment key={step}>
+                <span className={`inline-flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-lg ${
+                  i === activeStep
+                    ? "bg-ink text-white"
+                    : i < activeStep
+                      ? "bg-emerald-50 text-emerald-700"
+                      : "bg-slate-100 text-slate-600"
+                }`}>
+                  <span className={`h-5 w-5 rounded-full flex items-center justify-center text-[10px] ${
+                    i === activeStep ? "bg-white/20" : i < activeStep ? "bg-emerald-200/70" : "bg-slate-200/80"
+                  }`}>{i + 1}</span>
+                  {step}
+                </span>
+                {i < STEPS.length - 1 && <span className="text-slate-300">→</span>}
+              </React.Fragment>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-6">
+            {/* Photo gallery */}
+            <div className="card overflow-hidden">
+              {room.images?.length > 0 ? (
+                <>
+                  <div className="h-80 sm:h-[420px] bg-slate-100">
+                    <img
+                      src={room.images[selectedImage]}
+                      alt={`${room.title} ${selectedImage + 1}`}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  {room.images.length > 1 && (
+                    <div className="flex gap-2 p-3 overflow-x-auto border-t border-slate-100">
+                      {room.images.map((img, i) => (
+                        <button
+                          key={i}
+                          onClick={() => setSelectedImage(i)}
+                          className={`h-16 w-24 shrink-0 rounded-lg overflow-hidden border-2 transition ${
+                            i === selectedImage ? "border-ink" : "border-transparent opacity-70 hover:opacity-100"
+                          }`}
+                        >
+                          <img src={img} alt={`thumbnail-${i}`} className="w-full h-full object-cover" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="h-72 bg-slate-100 flex items-center justify-center text-slate-400 font-semibold">
+                  No images available
                 </div>
-                <span className="text-2xl font-bold text-blue-600 whitespace-nowrap">
-                  Rs. {room.price}
+              )}
+            </div>
+
+            {/* Overview */}
+            <div className="card p-6 sm:p-8">
+              <div className="flex flex-wrap items-center gap-2 mb-3">
+                <span className="badge bg-blue-50 text-accent capitalize"><Home size={13} /> {room.category || "Room"}</span>
+                <span className={`badge ${room.isAvailable ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
+                  {room.isAvailable ? "Available" : "Booked"}
+                </span>
+                <span className="badge bg-slate-100 text-slate-700 capitalize">{room.furnished || "unfurnished"}</span>
+                <span className="badge bg-slate-100 text-slate-700">
+                  <BedDouble size={13} /> {room.bedrooms || 1} bedroom{(room.bedrooms || 1) > 1 ? "s" : ""}
                 </span>
               </div>
+              <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">{room.title}</h1>
+              <p className="text-slate-500 flex items-center gap-1.5 mt-2">
+                <MapPin size={17} className="text-accent" />
+                {room.locationName}{room.address ? ` · ${room.address}` : ""}
+              </p>
 
-              <p className="text-gray-700 whitespace-pre-line">
+              <div className="border-t border-slate-100 my-6" />
+              <h3 className="font-bold text-slate-900 mb-2">About this space</h3>
+              <p className="text-slate-600 leading-relaxed whitespace-pre-line">
                 {room.description || "No description provided."}
               </p>
 
-              <div className="flex flex-wrap gap-2 text-sm">
-                <span className="px-3 py-1 bg-blue-50 text-blue-700 rounded capitalize">
-                  {room.category}
-                </span>
-                {room.amenities?.map((a) => (
-                  <span
-                    key={a}
-                    className="px-3 py-1 bg-gray-100 text-gray-700 rounded flex items-center gap-1"
-                  >
-                    {a === "WiFi" && <Wifi size={14} />}
-                    {a === "Parking" && <Car size={14} />}
-                    {a === "Attached Bathroom" && <Bath size={14} />}
-                    {a}
-                  </span>
-                ))}
+              <h3 className="font-bold text-slate-900 mt-6 mb-3">Amenities</h3>
+              <div className="flex flex-wrap gap-2">
+                {(room.amenities || []).map((a) => {
+                  const Icon = amenityIcons[a];
+                  return (
+                    <span key={a} className="badge bg-slate-100 text-slate-700 !px-3 !py-2">
+                      {Icon && <Icon size={14} className="text-accent" />} {a}
+                    </span>
+                  );
+                })}
+                {!room.amenities?.length && <p className="text-sm text-slate-400">No amenities listed</p>}
               </div>
 
-              {room.owner && (
-                <p className="text-sm text-gray-600">
-                  Listed by: <strong>{room.owner.firstName}</strong> ({room.owner.email})
-                </p>
-              )}
+              <h3 className="font-bold text-slate-900 mt-6 mb-2">House rules</h3>
+              <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+                {room.houseRules || "No smoking indoors; no unauthorized subletting; quiet hours after 10 PM."}
+              </p>
+            </div>
 
-              <div className="pt-4 flex gap-3">
-                <button
-                  onClick={handleApply}
-                  disabled={applying}
-                  className="bg-blue-600 text-white px-6 py-3 rounded hover:bg-blue-700 disabled:opacity-50"
-                >
-                  {applying ? "Sending..." : "Apply to Book"}
-                </button>
-                <Link
-                  to="/room"
-                  className="px-6 py-3 border rounded text-gray-700 hover:bg-gray-100"
-                >
-                  Back to Listings
-                </Link>
+            {/* Media: video walkthrough & 360 tour */}
+            {(room.videoUrl || room.tour360Url) && (
+              <div className="card p-6 sm:p-8 space-y-4">
+                <h3 className="font-bold text-slate-900">Walkthrough</h3>
+                <div className="flex flex-wrap gap-2">
+                  {room.videoUrl && (
+                    <button onClick={() => { setShowVideo(!showVideo); setShowTour(false); }} className="btn-secondary !py-2 !text-sm">
+                      <Video size={16} /> {showVideo ? "Hide Video" : "Video Walkthrough"}
+                    </button>
+                  )}
+                  {room.tour360Url && (
+                    <button onClick={() => { setShowTour(!showTour); setShowVideo(false); }} className="btn-secondary !py-2 !text-sm">
+                      <Compass size={16} /> {showTour ? "Hide 360° Tour" : "360° Virtual Tour"}
+                    </button>
+                  )}
+                </div>
+                {showVideo && videoEmbed && (
+                  <div className="aspect-video rounded-xl overflow-hidden border border-slate-200">
+                    <iframe src={videoEmbed} title="Video walkthrough" className="w-full h-full" allowFullScreen />
+                  </div>
+                )}
+                {showVideo && !videoEmbed && isDirectVideo(room.videoUrl) && (
+                  <div className="aspect-video rounded-xl overflow-hidden border border-slate-200 bg-black">
+                    <video src={room.videoUrl} controls className="w-full h-full" />
+                  </div>
+                )}
+                {showVideo && !videoEmbed && !isDirectVideo(room.videoUrl) && (
+                  <a href={room.videoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent hover:underline">
+                    Open video walkthrough <ExternalLink size={14} />
+                  </a>
+                )}
+                {showTour && (
+                  <div className="aspect-video rounded-xl overflow-hidden border border-slate-200">
+                    <iframe src={room.tour360Url} title="360° virtual tour" className="w-full h-full" allowFullScreen />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Google Maps location */}
+            <div className="card p-6 sm:p-8">
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <h3 className="font-bold text-slate-900">Location on map</h3>
+                <Link to="/map" className="text-xs font-semibold text-accent hover:underline">Explore map</Link>
+              </div>
+              <div className="rounded-xl overflow-hidden border border-slate-200 h-72">
+                <iframe src={mapSrc} title="Property location" className="w-full h-full border-0" loading="lazy" />
               </div>
             </div>
           </div>
-        )}
+
+          {/* Sidebar: booking + visit */}
+          <div className="space-y-5">
+            <div className="card p-6 sticky top-24">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Monthly rent</p>
+              <div className="flex items-baseline gap-1 mt-1 mb-1">
+                <span className="text-4xl font-extrabold text-slate-900">Rs. {room.price?.toLocaleString()}</span>
+              </div>
+              <p className="text-sm text-slate-500 mb-5">
+                Security deposit: <strong className="text-slate-800">Rs. {(room.deposit || 0).toLocaleString()}</strong>
+              </p>
+
+              {isLandlordOrAdmin ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                  <p className="text-sm font-semibold text-slate-900">
+                    {isRoomOwner ? "This is your listing" : "Viewing as " + currentRole}
+                  </p>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    {isRoomOwner
+                      ? "Switch to your landlord workspace to edit details, review visits, or manage bookings."
+                      : "Only tenant accounts can schedule visits or apply to book properties."}
+                  </p>
+                  <Link
+                    to={isRoomOwner ? `/landlord/edit-room/${room._id}` : currentRole === "admin" ? "/admin/dashboard" : "/landlord/dashboard"}
+                    className="btn-primary w-full !py-2.5 !text-sm"
+                  >
+                    {isRoomOwner ? "Edit This Listing" : "Back to Dashboard"}
+                  </Link>
+                </div>
+              ) : activeBooking ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Your booking</span>
+                    <span className={`badge border ${statusBadge(activeBooking.status)}`}>
+                      {statusLabel(activeBooking.status)}
+                    </span>
+                  </div>
+                  <p className="text-sm text-slate-600 leading-relaxed">
+                    {activeBooking.status === "Applied"
+                      ? "Waiting for the landlord's approval. We'll notify you as soon as they respond."
+                      : "Approved! Complete payment, sign the agreement, and check your move-in details."}
+                  </p>
+                  <div className="space-y-2 mt-4">
+                    {["Approved", "Confirmed"].includes(activeBooking.status) && (
+                      <Link to={`/pay/${activeBooking._id}`} className="btn-primary w-full !py-2.5 !text-sm">
+                        <CreditCard size={15} /> Continue to Payment
+                      </Link>
+                    )}
+                    {activeBooking.status === "Paid" && (
+                      <>
+                        <Link to={`/agreement/${activeBooking._id}`} className="btn-primary w-full !py-2.5 !text-sm">
+                          <FileText size={15} /> Rental Agreement
+                        </Link>
+                        <Link to={`/move-in/${activeBooking._id}`} className="btn-secondary w-full !py-2.5 !text-sm">
+                          <DoorOpen size={15} /> Move-in Details
+                        </Link>
+                      </>
+                    )}
+                    <Link to="/tenant/bookings" className="btn-secondary w-full !py-2.5 !text-sm">
+                      <CalendarDays size={15} /> Manage Booking
+                    </Link>
+                    {["Applied", "Approved", "Confirmed"].includes(activeBooking.status) && (
+                      <button
+                        onClick={handleCancel}
+                        disabled={applying}
+                        className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors"
+                      >
+                        <XCircle size={14} /> Cancel request
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <button onClick={handleApply} disabled={applying} className="btn-primary w-full">
+                    <Send size={16} /> {applying ? "Sending..." : "Apply to Book"}
+                  </button>
+                  <p className="text-xs text-slate-400 text-center mt-3">
+                    {myVisit ? "Schedule approved? Request to reserve this place." : "We recommend scheduling a visit first."}
+                  </p>
+                </>
+              )}
+
+              {/* Schedule a physical visit */}
+              {!isLandlordOrAdmin && (
+                <div className="border-t border-slate-100 mt-6 pt-5">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Step 1 · Physical visit</p>
+                  {activeVisit ? (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-slate-900">Visit request</span>
+                        <span className={`badge border ${activeVisit.status === "Approved" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : activeVisit.status === "Completed" ? "bg-blue-50 text-accent border-slate-200" : "bg-amber-50 text-amber-700 border-amber-200"}`}>
+                          {activeVisit.status}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-1">
+                        {new Date(activeVisit.date).toLocaleDateString("en-GB")} · {activeVisit.timeSlot}
+                      </p>
+                      <Link to="/tenant/visits" className="inline-block text-xs font-semibold text-accent mt-2 hover:underline">
+                        Manage visits →
+                      </Link>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleScheduleVisit} className="space-y-3">
+                      <input
+                        type="date"
+                        value={visitForm.date}
+                        min={new Date().toISOString().slice(0, 10)}
+                        onChange={(e) => setVisitForm({ ...visitForm, date: e.target.value })}
+                        className="input"
+                        required
+                      />
+                      <select
+                        value={visitForm.timeSlot}
+                        onChange={(e) => setVisitForm({ ...visitForm, timeSlot: e.target.value })}
+                        className="input"
+                        required
+                      >
+                        <option value="">Select time slot</option>
+                        {slots.map((s) => <option key={s} value={s}>{s}</option>)}
+                      </select>
+                      <input
+                        type="text"
+                        placeholder="Note for landlord (optional)"
+                        value={visitForm.notes}
+                        onChange={(e) => setVisitForm({ ...visitForm, notes: e.target.value })}
+                        className="input"
+                      />
+                      <button type="submit" disabled={visiting} className="btn-secondary w-full !py-2.5 !text-sm">
+                        <CalendarDays size={15} /> {visiting ? "Sending..." : "Schedule a Visit"}
+                      </button>
+                    </form>
+                  )}
+                </div>
+              )}
+
+              {room.owner && (
+                <div className="border-t border-slate-100 mt-6 pt-5">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Listed by</p>
+                  <div className="flex items-center gap-3">
+                    <div className="h-11 w-11 rounded-full bg-blue-50 text-accent flex items-center justify-center shrink-0">
+                      <User size={20} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900 truncate flex items-center gap-1">
+                        {room.owner.firstName} {room.owner.lastName}
+                        {room.owner.isVerified && <BadgeCheck size={15} className="text-emerald-600 shrink-0" title="Email verified" />}
+                      </p>
+                      {room.owner.identityVerification?.status === "verified" && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 mt-0.5">
+                          <ShieldCheck size={12} /> ID Verified Owner
+                        </span>
+                      )}
+                      <p className="text-xs text-slate-500 truncate">{room.owner.email}</p>
+                      {room.owner.phone && <p className="text-xs text-slate-500">{room.owner.phone}</p>}
+                    </div>
+                  </div>
+                  {!isRoomOwner && (
+                    <Link
+                      to={`/chat?user=${room.owner._id}`}
+                      className="btn-secondary w-full !py-2 !text-sm mt-3"
+                    >
+                      <MessageSquare size={15} /> Message Owner
+                    </Link>
+                  )}
+                </div>
+              )}
+
+              <div className="border-t border-slate-100 mt-5 pt-4 flex items-center gap-2 text-xs text-slate-500">
+                <ShieldCheck size={14} className="text-accent" /> Direct booking · No brokerage
+              </div>
+              <div className="border-t border-slate-100 mt-3 pt-3 flex items-center gap-2 text-xs text-slate-500">
+                <Tag size={14} className="text-accent" /> Booking token, deposit & rent itemized at checkout
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

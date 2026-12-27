@@ -1,14 +1,16 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { UserPlus, User, Briefcase, ShieldCheck, MailCheck } from "lucide-react";
 import toast from "react-hot-toast";
 import API from "../utils/api";
-import Navbar from "../components/Navbar";
+import AuthLayout from "../components/AuthLayout";
 
 export default function Register() {
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
     email: "",
+    phone: "",
     password: "",
     role: "tenant",
   });
@@ -28,10 +30,11 @@ export default function Register() {
       });
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.message || "Registration failed");
+        const msg = data.message || data.errors?.[0]?.msg || "Registration failed";
+        toast.error(msg);
         return;
       }
-      toast.success("Registration successful! Verify your email with the OTP.");
+      toast.success("Account created! Check your email for the OTP.");
       setStep("verify");
     } catch {
       toast.error("Unable to connect to server");
@@ -64,104 +67,151 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <Navbar />
-      <div className="max-w-md mx-auto p-6 py-12">
-        <h2 className="text-3xl font-bold mb-6 text-gray-800">
-          {step === "register" ? "Create Account" : "Verify Email"}
-        </h2>
+    <AuthLayout caption="List your property, meet tenants directly, and manage bookings in one place.">
+      <div className="auth-container w-full">
+        <div className="text-center mb-8">
+          <div className="h-14 w-14 rounded-xl bg-ink text-white flex items-center justify-center mx-auto mb-4">
+            {step === "register" ? <UserPlus size={24} /> : <MailCheck size={24} />}
+          </div>
+          <span className="eyebrow">{step === "register" ? "Join Aawash" : "Step 2 of 2"}</span>
+          <h2 className="text-3xl font-extrabold tracking-tight text-slate-900">
+            {step === "register" ? "Create your account" : "Verify your email"}
+          </h2>
+          <p className="page-subtitle">
+            {step === "register"
+              ? "Start finding your perfect space in minutes."
+              : `We sent a 6-digit code to ${form.email}`}
+          </p>
+        </div>
 
-        {step === "register" ? (
-          <form onSubmit={handleRegister} className="bg-white p-6 rounded-lg shadow space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              <input
-                name="firstName"
-                placeholder="First Name"
-                value={form.firstName}
-                onChange={(e) => setForm({ ...form, firstName: e.target.value })}
-                className="w-full p-3 border rounded"
-                required
-              />
-              <input
-                name="lastName"
-                placeholder="Last Name"
-                value={form.lastName}
-                onChange={(e) => setForm({ ...form, lastName: e.target.value })}
-                className="w-full p-3 border rounded"
-                required
-              />
-            </div>
-            <input
-              type="email"
-              name="email"
-              placeholder="Email"
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-              className="w-full p-3 border rounded"
-              required
-            />
-            <input
-              type="password"
-              name="password"
-              placeholder="Password (min 6 characters)"
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              className="w-full p-3 border rounded"
-              minLength={6}
-              required
-            />
-            <div className="flex gap-6 text-sm">
-              {["tenant", "landlord"].map((role) => (
-                <label key={role} className="flex items-center gap-2 capitalize">
+        <div className="card p-7 sm:p-8">
+          {step === "register" ? (
+            <form onSubmit={handleRegister} className="space-y-4">
+              <div>
+                <label className="label">I am a</label>
+                <div className="grid grid-cols-2 gap-3">
+                  {[
+                    { role: "tenant", icon: User, label: "Tenant", desc: "Find a place" },
+                    { role: "landlord", icon: Briefcase, label: "Landlord", desc: "List rooms" },
+                  ].map(({ role, icon: Icon, label, desc }) => (
+                    <button
+                      key={role}
+                      type="button"
+                      onClick={() => setForm({ ...form, role })}
+                      className={`p-3.5 rounded-xl border-2 text-left transition-all ${
+                        form.role === role
+                          ? "border-ink bg-slate-50 shadow-sm"
+                          : "border-slate-200 hover:border-slate-400"
+                      }`}
+                    >
+                      <Icon size={20} className={form.role === role ? "text-accent" : "text-slate-400"} />
+                      <p className="font-bold text-sm text-slate-900 mt-1.5">{label}</p>
+                      <p className="text-xs text-slate-500">{desc}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="label">First name</label>
                   <input
-                    type="radio"
-                    name="role"
-                    value={role}
-                    checked={form.role === role}
-                    onChange={(e) => setForm({ ...form, role: e.target.value })}
+                    value={form.firstName}
+                    onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+                    placeholder="Bimal"
+                    className="input"
+                    required
                   />
-                  {role}
-                </label>
-              ))}
-            </div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-blue-600 text-white py-3 rounded hover:bg-blue-700 disabled:opacity-50"
-            >
-              {loading ? "Creating account..." : "Register"}
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={handleVerify} className="bg-white p-6 rounded-lg shadow space-y-4">
-            <p className="text-sm text-gray-600">
-              Enter the 6-digit OTP sent to <strong>{form.email}</strong>.
-            </p>
-            <input
-              name="otp"
-              placeholder="6-digit OTP"
-              value={otp}
-              onChange={(e) => setOtp(e.target.value)}
-              className="w-full p-3 border rounded tracking-widest"
-              required
-            />
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-blue-600 text-white py-3 rounded hover:bg-blue-700 disabled:opacity-50"
-            >
-              {loading ? "Verifying..." : "Verify OTP"}
-            </button>
-          </form>
-        )}
+                </div>
+                <div>
+                  <label className="label">Last name</label>
+                  <input
+                    value={form.lastName}
+                    onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+                    placeholder="Bhandari"
+                    className="input"
+                    required
+                  />
+                </div>
+              </div>
 
-        <p className="text-sm text-gray-600 mt-4 text-center">
+              <div>
+                <label className="label">Email address</label>
+                <input
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  placeholder="you@example.com"
+                  className="input"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="label">Phone number <span className="text-slate-400 font-normal">(optional)</span></label>
+                <input
+                  type="tel"
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  placeholder="+977 98XXXXXXXX"
+                  className="input"
+                />
+              </div>
+
+              <div>
+                <label className="label">Password</label>
+                <input
+                  type="password"
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  placeholder="At least 6 characters"
+                  className="input"
+                  minLength={6}
+                  required
+                />
+              </div>
+
+              <button type="submit" disabled={loading} className="btn-primary w-full !mt-6">
+                {loading ? "Creating account..." : "Create Account"}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleVerify} className="space-y-5">
+              <div>
+                <label className="label">Verification code</label>
+                <input
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value)}
+                  placeholder="000000"
+                  maxLength={6}
+                  className="input !text-center !text-2xl !tracking-[0.5em] font-bold"
+                  required
+                />
+              </div>
+              <button type="submit" disabled={loading} className="btn-primary w-full">
+                {loading ? "Verifying..." : "Verify Email"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setStep("register")}
+                className="w-full text-sm text-slate-500 hover:text-accent"
+              >
+                Use a different email
+              </button>
+            </form>
+          )}
+        </div>
+
+        <p className="text-sm text-slate-500 text-center mt-6">
           Already have an account?{" "}
-          <Link to="/login" className="text-blue-600 hover:underline">
-            Login
+          <Link to="/login" className="text-accent font-semibold hover:underline">
+            Sign in
           </Link>
         </p>
+        <p className="flex items-center justify-center gap-1.5 text-xs text-slate-400 mt-4">
+          <ShieldCheck size={14} /> Your details are protected
+        </p>
       </div>
-    </div>
+    </AuthLayout>
   );
 }

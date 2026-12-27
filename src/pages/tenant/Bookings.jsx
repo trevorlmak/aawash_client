@@ -1,35 +1,22 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
+import { Link } from "react-router-dom";
+import { CalendarDays, MapPin, XCircle, ArrowRight, CreditCard, FileText, DoorOpen, Receipt, MessageSquare } from "lucide-react";
 import toast from "react-hot-toast";
 import API from "../../utils/api";
 import Navbar from "../../components/Navbar";
 import Spinner from "../../components/Spinner";
+import useMyBookings from "../../hooks/useMyBookings";
+import { statusBadge, statusLabel } from "../../utils/bookingStatus";
+
+const CANCELLABLE = ["Applied", "Approved", "Confirmed"];
 
 export default function Bookings() {
-  const [bookings, setBookings] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchBookings = async () => {
-      try {
-        const token = localStorage.getItem("token");
-        const res = await fetch(`${API}/tenant/my-bookings`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const data = await res.json();
-        setBookings(data.bookings || []);
-      } catch (err) {
-        toast.error("Failed to load bookings");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchBookings();
-  }, []);
+  const { bookings, loading, refresh } = useMyBookings();
+  const [cancellingId, setCancellingId] = useState(null);
 
   const handleCancel = async (bookingId) => {
-    const confirm = window.confirm("Are you sure you want to cancel this booking?");
-    if (!confirm) return;
+    if (!window.confirm("Are you sure you want to cancel this booking?")) return;
+    setCancellingId(bookingId);
 
     try {
       const token = localStorage.getItem("token");
@@ -37,81 +24,135 @@ export default function Bookings() {
         method: "PATCH",
         headers: { Authorization: `Bearer ${token}` },
       });
-
+      const data = await res.json();
       if (res.ok) {
         toast.success("Booking cancelled");
-        setBookings(bookings.map(b => b._id === bookingId ? { ...b, status: "Cancelled" } : b));
+        await refresh();
       } else {
-        toast.error("Failed to cancel booking");
+        toast.error(data.message || "Failed to cancel booking");
       }
-    } catch (err) {
+    } catch {
       toast.error("Error cancelling booking");
+    } finally {
+      setCancellingId(null);
     }
   };
 
   return (
-    <>
+    <div className="page-shell">
       <Navbar />
-      <div className="max-w-6xl mx-auto p-6 min-h-screen">
-        <h2 className="text-3xl font-bold text-gray-800 mb-6">My Bookings</h2>
+      <div className="page-container">
+        <span className="eyebrow">My reservations</span>
+        <h2 className="page-title mb-2">My Bookings</h2>
+        <p className="page-subtitle mb-8">Track your booking requests and stay updated.</p>
 
         {loading ? (
           <Spinner />
         ) : bookings.length === 0 ? (
-          <p className="text-gray-500 text-center mt-20">You haven’t booked any rooms yet.</p>
+          <div className="empty-state">
+            <div className="h-14 w-14 rounded-xl bg-blue-50 text-accent flex items-center justify-center mx-auto mb-4">
+              <CalendarDays size={26} />
+            </div>
+            <h3 className="font-bold text-slate-800 mb-1">No bookings yet</h3>
+            <p className="text-sm mb-5">You haven&apos;t booked any rooms yet.</p>
+            <Link to="/room" className="btn-primary">
+              Browse Listings <ArrowRight size={16} />
+            </Link>
+          </div>
         ) : (
-          <div className="grid gap-6">
+          <div className="grid gap-5">
             {bookings.map((b) => (
-              <div
-                key={b._id}
-                className="bg-white rounded-lg shadow p-4 flex flex-col sm:flex-row gap-4 items-start"
-              >
-                <img
-                  src={b.room?.images?.[0] || "/no-image.jpg"}
-                  alt={b.room?.title}
-                  className="w-full sm:w-48 h-32 object-cover rounded"
-                />
-                <div className="flex-1">
-                  <h3 className="text-lg font-semibold text-gray-800">{b.room?.title}</h3>
-                  <p className="text-sm text-gray-600">{b.room?.locationName}</p>
-                  <p className="text-sm text-gray-600">
-                    Rs. {b.room?.price?.toLocaleString()}
-                  </p>
-                  <p className="text-sm text-gray-600">
-                    Check-In: {new Date(b.checkInDate).toLocaleDateString()}
-                  </p>
-                  <p className="text-sm text-gray-600">
-                    Check-Out: {new Date(b.checkOutDate).toLocaleDateString()}
-                  </p>
-                  <p className="text-sm font-medium mt-1">
-                    Status:{" "}
-                    <span
-                      className={`${
-                        b.status === "Confirmed"
-                          ? "text-green-600"
-                          : b.status === "Cancelled"
-                          ? "text-red-600"
-                          : "text-yellow-600"
-                      }`}
-                    >
-                      {b.status}
+              <div key={b._id} className="card p-4 sm:p-5 flex flex-col sm:flex-row gap-5">
+                <Link to={`/room/${b.room?._id}`} className="shrink-0">
+                  <img
+                    src={b.room?.images?.[0] || "/no-image.jpg"}
+                    alt={b.room?.title}
+                    className="w-full sm:w-52 h-40 sm:h-36 object-cover rounded-xl bg-slate-100"
+                  />
+                </Link>
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <Link
+                        to={`/room/${b.room?._id}`}
+                        className="text-lg font-bold text-slate-900 hover:text-accent"
+                      >
+                        {b.room?.title || "Untitled Room"}
+                      </Link>
+                      <p className="text-sm text-slate-500 flex items-center gap-1 mt-1">
+                        <MapPin size={14} className="text-accent" /> {b.room?.locationName}
+                      </p>
+                    </div>
+                    <span className={`badge border ${statusBadge(b.status)}`}>
+                      {statusLabel(b.status)}
                     </span>
-                  </p>
+                  </div>
 
-                  {b.status === "Pending" && (
-                    <button
-                      onClick={() => handleCancel(b._id)}
-                      className="mt-3 px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition"
-                    >
-                      Cancel Booking
-                    </button>
+                  <div className="flex flex-wrap gap-x-6 gap-y-2 mt-4 text-sm text-slate-600">
+                    <span><strong className="text-slate-900">Rs. {b.room?.price?.toLocaleString()}</strong> / month</span>
+                    {b.checkInDate && <span>Check-in: {new Date(b.checkInDate).toLocaleDateString()}</span>}
+                    {b.checkOutDate && <span>Check-out: {new Date(b.checkOutDate).toLocaleDateString()}</span>}
+                  </div>
+
+                  {b.status === "Applied" && (
+                    <p className="text-xs text-slate-500 mt-3">
+                      Waiting for the landlord to review your request.
+                    </p>
                   )}
+                  {["Approved", "Confirmed"].includes(b.status) && (
+                    <p className="text-xs text-slate-500 mt-3">
+                      Approved! Review the price breakdown and complete payment to confirm your booking.
+                    </p>
+                  )}
+                  {b.status === "Paid" && (
+                    <p className="text-xs text-slate-500 mt-3">
+                      Payment recorded ({b.payment?.receiptNo || "Receipt"}). Sign the agreement and check move-in details.
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2 mt-4">
+                    {["Approved", "Confirmed"].includes(b.status) && (
+                      <Link to={`/pay/${b._id}`} className="btn-primary !py-2 !text-sm">
+                        <CreditCard size={15} /> Pay &amp; Confirm
+                      </Link>
+                    )}
+                    {b.status === "Paid" && (
+                      <>
+                        <Link to={`/agreement/${b._id}`} className="btn-primary !py-2 !text-sm">
+                          <FileText size={15} /> Agreement
+                        </Link>
+                        <Link to={`/move-in/${b._id}`} className="btn-secondary !py-2 !text-sm">
+                          <DoorOpen size={15} /> Move-in Details
+                        </Link>
+                        <Link to={`/pay/${b._id}`} className="btn-secondary !py-2 !text-sm">
+                          <Receipt size={15} /> Receipt
+                        </Link>
+                      </>
+                    )}
+                    {b.room?.owner && (
+                      <Link
+                        to={`/chat?user=${b.room.owner._id || b.room.owner}`}
+                        className="btn-secondary !py-2 !text-sm"
+                      >
+                        <MessageSquare size={15} /> Message Landlord
+                      </Link>
+                    )}
+                    {CANCELLABLE.includes(b.status) && (
+                      <button
+                        onClick={() => handleCancel(b._id)}
+                        disabled={cancellingId === b._id}
+                        className="btn-danger !py-2 !text-sm"
+                      >
+                        <XCircle size={15} /> {cancellingId === b._id ? "Cancelling..." : "Cancel Booking"}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
           </div>
         )}
       </div>
-    </>
+    </div>
   );
 }

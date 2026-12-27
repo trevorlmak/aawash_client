@@ -1,79 +1,117 @@
 import React from "react";
 import { motion } from "framer-motion";
-import { MapPin, Wifi, Car, Bath } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { MapPin, Wifi, Car, Bath, ArrowUpRight, BedDouble, BadgeCheck, Sofa } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
 import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
 import "swiper/css/pagination";
 import { Pagination } from "swiper/modules";
+import { isActiveBooking, statusBadge, statusLabel } from "../utils/bookingStatus";
 
-export default function RoomCard({ room }) {
+const amenityIcons = { WiFi: Wifi, Parking: Car, "Attached Bathroom": Bath };
+
+export default function RoomCard({ room, booking }) {
   const navigate = useNavigate();
+  const activeBooking = booking && isActiveBooking(booking.status) ? booking : null;
 
   return (
     <motion.div
-      whileHover={{ scale: 1.02 }}
+      whileHover={{ y: -5 }}
       onClick={() => navigate(`/room/${room._id}`)}
-      className="bg-white rounded-xl overflow-hidden shadow hover:shadow-lg transition-all cursor-pointer"
+      className="group card overflow-hidden cursor-pointer hover:border-slate-400"
     >
-      <Swiper
-        pagination={{ clickable: true }}
-        modules={[Pagination]}
-        className="w-full h-48"
-      >
-        {room.images?.length > 0 ? (
-          room.images.map((img, index) => (
-            <SwiperSlide key={index}>
-              <img
-                src={img}
-                alt={`room-${index}`}
-                className="w-full h-48 object-cover"
-              />
+      <div className="relative">
+        <Swiper pagination={{ clickable: true }} modules={[Pagination]} className="w-full h-52">
+          {room.images?.length > 0 ? (
+            room.images.map((img, index) => (
+              <SwiperSlide key={index}>
+                <img
+                  src={img}
+                  alt={`room-${index}`}
+                  className="w-full h-52 object-cover group-hover:scale-105 transition-transform duration-500"
+                />
+              </SwiperSlide>
+            ))
+          ) : (
+            <SwiperSlide>
+              <div className="w-full h-52 bg-slate-100 flex items-center justify-center text-slate-400 font-semibold">
+                No image
+              </div>
             </SwiperSlide>
-          ))
-        ) : (
-          <SwiperSlide>
-            <img
-              src="/no-image.jpg"
-              alt="no-room"
-              className="w-full h-48 object-cover"
-            />
-          </SwiperSlide>
-        )}
-      </Swiper>
+          )}
+        </Swiper>
+        <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
+          <span className="badge bg-white text-accent capitalize shadow-sm">
+            {room.category || "Room"}
+          </span>
+          {room.owner?.isVerified && (
+            <span className="badge bg-white text-emerald-700 shadow-sm" title="Verified owner">
+              <BadgeCheck size={13} /> Verified
+            </span>
+          )}
+        </div>
+        <div className="absolute top-3 right-3 flex flex-col items-end gap-1.5">
+          <span className="badge bg-ink text-white shadow-sm">
+            Rs. {room.price?.toLocaleString()}
+          </span>
+          <span className={`badge shadow-sm ${room.isAvailable ? "bg-emerald-600 text-white" : "bg-slate-700 text-white"}`}>
+            {room.isAvailable ? "Available" : "Booked"}
+          </span>
+        </div>
+      </div>
 
-      <div className="p-4 space-y-2">
-        <h2 className="text-lg font-semibold">{room.title}</h2>
-        <div className="text-sm text-gray-500 flex items-center gap-1">
-          <MapPin size={16} /> {room.locationName || "Unknown"}
+      <div className="p-5 space-y-3">
+        <h2 className="text-lg font-bold text-slate-900 group-hover:text-accent transition-colors truncate">
+          {room.title}
+        </h2>
+        <div className="text-sm text-slate-500 flex items-center gap-1.5">
+          <MapPin size={15} className="text-accent shrink-0" />
+          <span className="truncate">{room.locationName || "Unknown location"}</span>
         </div>
-        <div className="text-sm text-blue-600 font-semibold">Rs. {room.price}</div>
-        <div className="flex gap-2 text-xs text-gray-600 flex-wrap">
-          {room.amenities?.includes("WiFi") && (
-            <span className="flex items-center gap-1">
-              <Wifi size={14} /> WiFi
-            </span>
-          )}
-          {room.amenities?.includes("Parking") && (
-            <span className="flex items-center gap-1">
-              <Car size={14} /> Parking
-            </span>
-          )}
-          {room.amenities?.includes("Attached Bathroom") && (
-            <span className="flex items-center gap-1">
-              <Bath size={14} /> Bathroom
-            </span>
-          )}
+        <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-slate-600">
+          <span className="inline-flex items-center gap-1">
+            <BedDouble size={14} className="text-accent" /> {room.bedrooms || 1} bedroom{(room.bedrooms || 1) > 1 ? "s" : ""}
+          </span>
+          <span className="inline-flex items-center gap-1 capitalize">
+            <Sofa size={14} className="text-accent" /> {room.furnished || "unfurnished"}
+          </span>
         </div>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            navigate(`/room/${room._id}`);
-          }}
-          className="mt-2 bg-blue-600 text-white px-4 py-1 rounded hover:bg-blue-700"
-        >
-          View Details
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {(room.amenities || []).map((a) => {
+            const Icon = amenityIcons[a];
+            return (
+              <span key={a} className="badge bg-slate-100 text-slate-600">
+                {Icon && <Icon size={12} />} {a}
+              </span>
+            );
+          })}
+        </div>
+        {activeBooking ? (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full mt-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 flex items-center justify-between gap-2"
+          >
+            <span className={`badge border ${statusBadge(activeBooking.status)}`}>
+              {statusLabel(activeBooking.status)}
+            </span>
+            <Link
+              to="/tenant/bookings"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+            >
+              View booking <ArrowUpRight size={14} />
+            </Link>
+          </div>
+        ) : (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              navigate(`/room/${room._id}`);
+            }}
+            className="w-full mt-2 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-blue-50 text-accent text-sm font-semibold group-hover:bg-ink group-hover:text-white transition-all"
+          >
+            View Details <ArrowUpRight size={16} />
+          </button>
+        )}
       </div>
     </motion.div>
   );
