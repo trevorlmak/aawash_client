@@ -175,7 +175,7 @@ export default function MoveIn() {
                   <form onSubmit={save} className="space-y-3">
                     <div>
                       <label className="label">Move-in date</label>
-                      <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input" required />
+                      <input type="date" min={(() => { const d = new Date(); const p = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); })()} value={date} onChange={(e) => setDate(e.target.value)} className="input" required />
                     </div>
                     <div>
                       <label className="label">Instructions</label>

@@ -481,7 +481,7 @@ export default function RoomDetails() {
                       <input
                         type="date"
                         value={visitForm.date}
-                        min={new Date().toISOString().slice(0, 10)}
+                        min={(() => { const d = new Date(); const p = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); })()}
                         onChange={(e) => setVisitForm({ ...visitForm, date: e.target.value })}
                         className="input"
                         required

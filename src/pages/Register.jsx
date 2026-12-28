@@ -118,7 +118,6 @@ export default function Register() {
                   <input
                     value={form.firstName}
                     onChange={(e) => setForm({ ...form, firstName: e.target.value })}
-                    placeholder="Bimal"
                     className="input"
                     required
                   />
@@ -128,7 +127,6 @@ export default function Register() {
                   <input
                     value={form.lastName}
                     onChange={(e) => setForm({ ...form, lastName: e.target.value })}
-                    placeholder="Bhandari"
                     className="input"
                     required
                   />

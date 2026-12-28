@@ -9,6 +9,24 @@ import API from "../../utils/api";
 import Navbar from "../../components/Navbar";
 import Spinner from "../../components/Spinner";
 
+function monthLabel(date) {
+  return date.toLocaleString("en-US", { month: "long", year: "numeric" });
+}
+
+function monthKey(value) {
+  return String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function rentMonthOptions(booking) {
+  const recorded = new Set((booking?.rentPayments || []).map((rp) => monthKey(rp.month)));
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+  return Array.from({ length: 13 }, (_, index) => {
+    const label = monthLabel(new Date(start.getFullYear(), start.getMonth() + index, 1));
+    return { label, recorded: recorded.has(monthKey(label)) };
+  });
+}
+
 export default function LandlordTenants() {
   const [tenants, setTenants] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -43,11 +61,13 @@ export default function LandlordTenants() {
   }, [load]);
 
   const openRentForm = (booking) => {
-    const now = new Date();
-    const monthLabel = now.toLocaleString("en-US", { month: "long", year: "numeric" });
+    const options = rentMonthOptions(booking);
+    const current = monthLabel(new Date());
+    const pick = options.find((option) => option.label === current && !option.recorded)
+      || options.find((option) => !option.recorded);
     setActiveBookingId(booking._id);
     setRentForm({
-      month: monthLabel,
+      month: pick?.label || "",
       amount: booking.room?.price || "",
       method: "khalti",
       status: "paid",
@@ -57,6 +77,14 @@ export default function LandlordTenants() {
 
   const recordPayment = async (e) => {
     e.preventDefault();
+    const booking = tenants.find((t) => t._id === activeBookingId);
+    const alreadyRecorded = (booking?.rentPayments || []).some(
+      (rp) => monthKey(rp.month) === monthKey(rentForm.month)
+    );
+    if (alreadyRecorded) {
+      toast.error(`Rent for ${rentForm.month.trim()} is already recorded`);
+      return;
+    }
     setSaving(true);
     try {
       const token = localStorage.getItem("token");
@@ -164,13 +192,19 @@ export default function LandlordTenants() {
                     <form onSubmit={recordPayment} className="rounded-xl border border-slate-200 bg-slate-50 p-4 grid sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
                       <div>
                         <label className="label !text-xs">Month</label>
-                        <input
+                        <select
                           value={rentForm.month}
                           onChange={(e) => setRentForm({ ...rentForm, month: e.target.value })}
-                          placeholder="e.g. January 2027"
                           className="input !py-2 !text-sm"
                           required
-                        />
+                        >
+                          <option value="" disabled>Select month</option>
+                          {rentMonthOptions(b).map((option) => (
+                            <option key={option.label} value={option.label} disabled={option.recorded}>
+                              {option.recorded ? `${option.label} (recorded)` : option.label}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                       <div>
                         <label className="label !text-xs">Amount (Rs.)</label>
