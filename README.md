@@ -94,12 +94,7 @@ Backend repository: https://github.com/trevorlmak/Aawash
 
 ---
 
-## Demo Accounts & Khalti Sandbox
-
-If using the seeded development database:
-- **Tenant**: `bimal.tenant@example.com` / `testpass123`
-- **Landlord**: `ram.landlord@example.com` / `testpass123`
-- **Admin**: `admin@aawash.com` *(configured separately)*
+## Khalti Sandbox
 
 For **Khalti Sandbox** testing (once `KHALTI_SECRET_KEY` is configured on the backend):
 - Test IDs: `9800000000` – `9800000005`

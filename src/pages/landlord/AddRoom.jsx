@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import API from "../../utils/api";
@@ -66,7 +66,6 @@ export default function AddRoom() {
     tour360Url: "",
     amenities: [],
   });
-  const [cities, setCities] = useState([]);
   const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
   const [location, setLocation] = useState(null);
@@ -74,19 +73,6 @@ export default function AddRoom() {
   const [videoFile, setVideoFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
-
-  useEffect(() => {
-    const fetchCities = async () => {
-      try {
-        const res = await fetch("/nepali-cities.json");
-        const data = await res.json();
-        setCities(data);
-      } catch (err) {
-        console.error("Failed to load cities:", err);
-      }
-    };
-    fetchCities();
-  }, []);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -282,12 +268,13 @@ export default function AddRoom() {
             <div className="grid sm:grid-cols-2 gap-4">
               <div>
                 <label className="label">City</label>
-                <select value={city} onChange={(e) => setCity(e.target.value)} className="input" required>
-                  <option value="">Select City</option>
-                  {cities.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
+                <input
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="e.g. Kathmandu"
+                  className="input"
+                  required
+                />
               </div>
               <div>
                 <label className="label">Full Address</label>
@@ -309,7 +296,7 @@ export default function AddRoom() {
                   <LocationSelector
                     onSelectLocation={({ geo, city: detectedCity, address }) => {
                       setLocation({ geo });
-                      if (cities.includes(detectedCity)) setCity(detectedCity);
+                      if (detectedCity && detectedCity !== "Unknown") setCity(detectedCity);
                       setAddress(address);
                     }}
                   />

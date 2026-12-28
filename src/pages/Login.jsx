@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { LogIn, Mail, Lock, Sparkles } from "lucide-react";
+import { LogIn, Mail, Lock } from "lucide-react";
 import toast from "react-hot-toast";
 import API from "../utils/api";
 import AuthLayout from "../components/AuthLayout";
@@ -70,7 +70,12 @@ export default function Login() {
               </div>
             </div>
             <div>
-              <label className="label">Password</label>
+              <div className="flex items-center justify-between">
+                <label className="label">Password</label>
+                <Link to="/forgot-password" className="text-xs text-accent font-semibold hover:underline mb-1.5">
+                  Forgot password?
+                </Link>
+              </div>
               <div className="relative">
                 <Lock size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
@@ -94,14 +99,6 @@ export default function Login() {
               Create an account
             </Link>
           </p>
-        </div>
-
-        <div className="mt-5 rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs text-slate-900">
-          <div className="flex items-center gap-1.5 font-semibold mb-1.5">
-            <Sparkles size={14} /> Demo accounts
-          </div>
-          <p>bimal.tenant@example.com · ram.landlord@example.com</p>
-          <p className="text-accent">Password: testpass123</p>
         </div>
       </div>
     </AuthLayout>
