@@ -52,7 +52,7 @@ export default function TenantDashboard() {
     load();
   }, []);
 
-  const activeBookings = bookings.filter((b) => isActiveBooking(b.status));
+  const activeBookings = bookings.filter((b) => isActiveBooking(b));
   const upcomingVisits = visits.filter((v) => ["Requested", "Approved"].includes(v.status));
 
   return (

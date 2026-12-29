@@ -191,8 +191,21 @@ export default function LandlordEarnings() {
                                 {entry.sandbox ? " (sandbox)" : ""}
                               </p>
                             </div>
-                            <span className={`badge border ${meta.cls}`}>{meta.label}</span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {entry.moveOut && (
+                                <span className="badge bg-slate-100 text-slate-600 border border-slate-200">
+                                  Tenancy ended
+                                </span>
+                              )}
+                              <span className={`badge border ${meta.cls}`}>{meta.label}</span>
+                            </div>
                           </div>
+                          {entry.moveOut && (
+                            <p className="text-xs text-slate-500">
+                              Tenancy ended · Move-out: {new Date(entry.moveOut.moveOutDate || entry.moveOut.endedAt).toLocaleDateString("en-GB")}
+                              {entry.moveOut.note ? ` · ${entry.moveOut.note}` : ""}
+                            </p>
+                          )}
 
                           <div className="grid grid-cols-3 gap-3 text-xs bg-slate-50 rounded-lg p-3">
                             <div>

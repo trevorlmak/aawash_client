@@ -26,6 +26,7 @@ const typeIcons = {
   "agreement.signed": FileText,
   "agreement.completed": FileText,
   "movein.ready": DoorOpen,
+  "tenancy.ended": DoorOpen,
   "property.submitted": Building2,
   "property.approved": CheckCircle2,
   "property.rejected": XCircle,

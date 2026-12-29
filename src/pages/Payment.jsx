@@ -105,6 +105,10 @@ export default function Payment() {
           const msg = body.message || "Khalti payment verification failed";
           setPaymentError(msg);
           toast.error(msg);
+          if (body.refundRequired) {
+            await load();
+            setSearchParams({}, { replace: true });
+          }
           return;
         }
         toast.success(body.message || "Khalti payment verified!");
@@ -163,7 +167,13 @@ export default function Payment() {
     currentUserId && (booking?.room?.owner?._id || booking?.room?.owner) === currentUserId
   ) || localStorage.getItem("role") === "landlord";
   const paid = booking?.status === "Paid";
-  const canPay = !isOwner && ["Approved", "Confirmed"].includes(booking?.status);
+  const roomPaused = Boolean(booking?.room?.isPaused || booking?.room?.adminHidden);
+  const roomUnavailable = booking?.room?.isAvailable === false;
+  const canPay =
+    !isOwner &&
+    ["Approved", "Confirmed"].includes(booking?.status) &&
+    !roomPaused &&
+    !roomUnavailable;
 
   return (
     <div className="page-shell">
@@ -197,6 +207,24 @@ export default function Payment() {
           <div className="mb-6 rounded-xl border border-rose-200 bg-rose-50 p-4 flex items-start gap-2.5 text-sm text-rose-800">
             <AlertCircle size={18} className="shrink-0 mt-0.5" />
             <span>{paymentError}</span>
+          </div>
+        )}
+
+        {booking?.payment?.refundRequired && !paid && (
+          <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 sm:p-5 text-sm text-amber-900 space-y-2">
+            <p className="font-bold flex items-center gap-2">
+              <AlertCircle size={17} /> Payment received, but room unavailable
+            </p>
+            <p className="text-xs leading-relaxed">
+              This room is no longer available, so the booking could not be confirmed. A Khalti payment of{" "}
+              <strong>Rs. {Number(booking.payment?.amount || 0).toLocaleString()}</strong> was received and has been flagged for refund.
+            </p>
+            <p className="text-xs text-amber-800">
+              Reference (Txn): <strong>{booking.payment?.transactionId || booking.payment?.pidx}</strong> — please contact Aawash support with this reference to process the refund.
+            </p>
+            <div className="no-print pt-2">
+              <Link to="/room" className="btn-primary !py-2 !text-xs">Browse Available Rooms</Link>
+            </div>
           </div>
         )}
 
@@ -252,20 +280,56 @@ export default function Payment() {
                   Paid via <strong>Khalti{booking.payment?.sandbox ? " (Sandbox)" : ""}</strong> on{" "}
                   {new Date(booking.payment?.paidAt).toLocaleDateString("en-GB")}.
                 </p>
+                {booking.moveOut?.endedAt && (
+                  <p className="text-xs bg-slate-50 border border-slate-200 text-slate-700 rounded-lg p-2.5 mt-2 leading-relaxed">
+                    Tenancy ended · Move-out date:{" "}
+                    <strong>{new Date(booking.moveOut.moveOutDate || booking.moveOut.endedAt).toLocaleDateString("en-GB")}</strong>.
+                    This receipt remains valid proof of your completed payment.
+                  </p>
+                )}
                 {isOwner && (
                   <Link to="/landlord/earnings" className="inline-block text-xs font-semibold text-accent hover:underline pt-1">
                     View payout status →
                   </Link>
                 )}
               </div>
-            ) : isOwner ? (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 space-y-2">
-                <p className="font-bold">Waiting for tenant payment</p>
+            ) : booking?.payment?.refundRequired ? (
+              <div className="space-y-2 text-sm text-amber-900">
+                <p className="font-bold">Refund flagged</p>
                 <p className="text-xs leading-relaxed">
-                  Only the tenant ({booking?.tenant?.firstName} {booking?.tenant?.lastName}) can pay for this booking.
-                  You&apos;ll be notified as soon as their Khalti payment is verified.
+                  {isOwner
+                    ? "This payment was not applied to the booking and must be refunded to the tenant."
+                    : "This payment was not applied to a booking and is queued for refund via Khalti."}
                 </p>
               </div>
+            ) : isOwner ? (
+              roomPaused || roomUnavailable ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700 space-y-1.5">
+                  <p className="font-bold">{roomPaused ? "Listing paused / hidden" : "Room not available"}</p>
+                  <p className="text-xs leading-relaxed">
+                    {roomPaused
+                      ? "Payments are disabled while this listing is paused or hidden. Resume the listing to allow the tenant to pay."
+                      : "This room is currently occupied or unavailable, so this booking cannot accept payment."}
+                  </p>
+                </div>
+              ) : ["Rejected", "Cancelled"].includes(booking?.status) ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700 space-y-1.5">
+                  <p className="font-bold">Booking {booking.status.toLowerCase()}</p>
+                  <p className="text-xs leading-relaxed">
+                    {booking?.closeReason === "room_booked"
+                      ? "This application was closed because the room was booked by another tenant."
+                      : "This booking is no longer awaiting payment."}
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 space-y-2">
+                  <p className="font-bold">Waiting for tenant payment</p>
+                  <p className="text-xs leading-relaxed">
+                    Only the tenant ({booking?.tenant?.firstName} {booking?.tenant?.lastName}) can pay for this booking.
+                    You&apos;ll be notified as soon as their Khalti payment is verified.
+                  </p>
+                </div>
+              )
             ) : canPay ? (
               <>
                 <div className="rounded-xl border border-purple-200 bg-purple-50/60 p-4">
@@ -306,9 +370,24 @@ export default function Payment() {
                 </p>
               </>
             ) : (
-              <p className="text-sm text-slate-600">
-                Payment unlocks once your booking is approved. Current status: <strong>{booking?.status}</strong>.
-              </p>
+              <div className="space-y-3 text-sm text-slate-600">
+                <p>
+                  {booking?.closeReason === "room_booked"
+                    ? "This room was booked by another tenant, so this booking was closed."
+                    : roomPaused && !paid
+                      ? "This listing is currently paused or hidden, so payments are temporarily disabled. Your approved booking is saved — you can pay once the landlord resumes the listing."
+                      : roomUnavailable && ["Approved", "Confirmed"].includes(booking?.status)
+                        ? "This room has already been booked and can no longer accept payment."
+                        : ["Rejected", "Cancelled"].includes(booking?.status)
+                          ? `This booking has been ${booking.status.toLowerCase()} and can no longer be paid.`
+                          : paid
+                            ? "Payment for this booking has already been completed."
+                            : <>Payment unlocks once your booking is approved. Current status: <strong>{booking?.status}</strong>.</>}
+                </p>
+                {(["Rejected", "Cancelled"].includes(booking?.status) || (!paid && (roomPaused || roomUnavailable))) && (
+                  <Link to="/room" className="btn-secondary w-full !py-2 !text-sm">Browse Available Rooms</Link>
+                )}
+              </div>
             )}
           </div>
         </div>

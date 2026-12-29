@@ -1,6 +1,12 @@
 export const ACTIVE_BOOKING_STATUSES = ["Applied", "Approved", "Confirmed", "Paid"];
 
-export const isActiveBooking = (status) => ACTIVE_BOOKING_STATUSES.includes(status);
+export const isActiveBooking = (bookingOrStatus) => {
+  if (bookingOrStatus && typeof bookingOrStatus === "object") {
+    if (bookingOrStatus.moveOut?.endedAt) return false;
+    return ACTIVE_BOOKING_STATUSES.includes(bookingOrStatus.status);
+  }
+  return ACTIVE_BOOKING_STATUSES.includes(bookingOrStatus);
+};
 
 export const STATUS_META = {
   Applied: {
@@ -29,7 +35,14 @@ export const STATUS_META = {
   },
 };
 
-export const statusBadge = (status) =>
-  STATUS_META[status]?.badge || "bg-slate-100 text-slate-700 border-slate-200";
+export const statusBadge = (status, closeReason) => {
+  if (status === "Cancelled" && closeReason === "room_booked") {
+    return "bg-slate-100 text-slate-600 border-slate-200";
+  }
+  return STATUS_META[status]?.badge || "bg-slate-100 text-slate-700 border-slate-200";
+};
 
-export const statusLabel = (status) => STATUS_META[status]?.label || status;
+export const statusLabel = (status, closeReason) => {
+  if (status === "Cancelled" && closeReason === "room_booked") return "Closed";
+  return STATUS_META[status]?.label || status;
+};

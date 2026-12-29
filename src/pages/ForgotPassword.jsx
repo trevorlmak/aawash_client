@@ -4,6 +4,7 @@ import { KeyRound, Mail, Lock, MailCheck, ShieldCheck } from "lucide-react";
 import toast from "react-hot-toast";
 import API from "../utils/api";
 import AuthLayout from "../components/AuthLayout";
+import PasswordInput from "../components/PasswordInput";
 
 export default function ForgotPassword() {
   const [step, setStep] = useState("email");
@@ -141,33 +142,27 @@ export default function ForgotPassword() {
               </div>
               <div>
                 <label className="label">New password</label>
-                <div className="relative">
-                  <Lock size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="At least 6 characters"
-                    className="input !pl-10"
-                    minLength={6}
-                    required
-                  />
-                </div>
+                <PasswordInput
+                  leftIcon={Lock}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="At least 6 characters"
+                  autoComplete="new-password"
+                  minLength={6}
+                  required
+                />
               </div>
               <div>
                 <label className="label">Confirm new password</label>
-                <div className="relative">
-                  <Lock size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="input !pl-10"
-                    minLength={6}
-                    required
-                  />
-                </div>
+                <PasswordInput
+                  leftIcon={Lock}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="••••••••"
+                  autoComplete="new-password"
+                  minLength={6}
+                  required
+                />
               </div>
               <button type="submit" disabled={loading} className="btn-primary w-full">
                 {loading ? "Resetting password..." : "Reset Password"}

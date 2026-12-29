@@ -4,6 +4,7 @@ import { UserPlus, User, Briefcase, ShieldCheck, MailCheck } from "lucide-react"
 import toast from "react-hot-toast";
 import API from "../utils/api";
 import AuthLayout from "../components/AuthLayout";
+import PasswordInput from "../components/PasswordInput";
 
 export default function Register() {
   const [form, setForm] = useState({
@@ -158,12 +159,11 @@ export default function Register() {
 
               <div>
                 <label className="label">Password</label>
-                <input
-                  type="password"
+                <PasswordInput
                   value={form.password}
                   onChange={(e) => setForm({ ...form, password: e.target.value })}
                   placeholder="At least 6 characters"
-                  className="input"
+                  autoComplete="new-password"
                   minLength={6}
                   required
                 />

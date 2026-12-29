@@ -12,7 +12,7 @@ const amenityIcons = { WiFi: Wifi, Parking: Car, "Attached Bathroom": Bath };
 
 export default function RoomCard({ room, booking }) {
   const navigate = useNavigate();
-  const activeBooking = booking && isActiveBooking(booking.status) ? booking : null;
+  const activeBooking = booking && isActiveBooking(booking) ? booking : null;
 
   return (
     <motion.div
@@ -54,8 +54,8 @@ export default function RoomCard({ room, booking }) {
           <span className="badge bg-ink text-white shadow-sm">
             Rs. {room.price?.toLocaleString()}
           </span>
-          <span className={`badge shadow-sm ${room.isAvailable ? "bg-emerald-600 text-white" : "bg-slate-700 text-white"}`}>
-            {room.isAvailable ? "Available" : "Booked"}
+          <span className={`badge shadow-sm ${room.isAvailable && !room.isPaused ? "bg-emerald-600 text-white" : "bg-slate-700 text-white"}`}>
+            {!room.isAvailable ? "Booked" : room.isPaused ? "Paused" : "Available"}
           </span>
         </div>
       </div>
@@ -91,8 +91,8 @@ export default function RoomCard({ room, booking }) {
             onClick={(e) => e.stopPropagation()}
             className="w-full mt-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 flex items-center justify-between gap-2"
           >
-            <span className={`badge border ${statusBadge(activeBooking.status)}`}>
-              {statusLabel(activeBooking.status)}
+            <span className={`badge border ${statusBadge(activeBooking.status, activeBooking.closeReason)}`}>
+              {statusLabel(activeBooking.status, activeBooking.closeReason)}
             </span>
             <Link
               to="/tenant/bookings"

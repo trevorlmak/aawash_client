@@ -124,12 +124,12 @@ export default function AdminDashboard() {
 
   const verifyRoom = (roomId, status) => {
     const note = status === "rejected" ? window.prompt("Reason for rejection (optional):") ?? null : "";
-    if (status === "rejected" && note === null) return;
-    apiAction(`/admin/rooms/${roomId}/verify`, "PATCH", { status, note });
+    if (status === "rejected" && note === null) return Promise.resolve(false);
+    return apiAction(`/admin/rooms/${roomId}/verify`, "PATCH", { status, note });
   };
 
   const toggleAvailability = (room) =>
-    apiAction(`/admin/rooms/${room._id}/availability`, "PATCH", { isAvailable: !room.isAvailable });
+    apiAction(`/admin/rooms/${room._id}/availability`, "PATCH", { adminHidden: !room.adminHidden });
 
   const deleteRoom = (room) =>
     apiAction(`/admin/rooms/${room._id}`, "DELETE", null, `Permanently delete "${room.title}"?`);
@@ -313,7 +313,7 @@ export default function AdminDashboard() {
                 {
                   label: "Properties",
                   value: overview.rooms.total,
-                  sub: `${overview.rooms.approved} live · ${overview.rooms.pending} pending · ${overview.rooms.booked} booked`,
+                  sub: `${overview.rooms.approved} verified · ${overview.rooms.pending} pending · ${overview.rooms.occupied ?? overview.rooms.booked ?? 0} occupied · ${overview.rooms.paused || 0} paused/hidden`,
                   icon: Building2,
                   cls: "bg-emerald-100 text-emerald-900",
                   onClick: () => switchTab("properties"),
@@ -428,8 +428,8 @@ export default function AdminDashboard() {
                             {b.tenant?.firstName} {b.tenant?.lastName} · {fmtDate(b.createdAt)}
                           </p>
                         </div>
-                        <span className={`badge border shrink-0 ${statusBadge(b.status)}`}>
-                          {statusLabel(b.status)}
+                        <span className={`badge border shrink-0 ${statusBadge(b.status, b.closeReason)}`}>
+                          {statusLabel(b.status, b.closeReason)}
                         </span>
                       </div>
                     ))}
@@ -485,10 +485,28 @@ export default function AdminDashboard() {
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="font-bold text-ink truncate">{r.title}</h3>
                             <span className={`badge capitalize ${ROOM_BADGE[status] || ROOM_BADGE.draft}`}>{status}</span>
-                            <span className={`badge ${r.isAvailable ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
-                              {r.isAvailable ? "Available" : "Hidden/Booked"}
-                            </span>
+                            {r.activeBooking ? (
+                              <span className="badge bg-blue-50 text-blue-700">Occupied</span>
+                            ) : r.isAvailable !== false ? (
+                              <span className="badge bg-emerald-50 text-emerald-700">Vacant</span>
+                            ) : (
+                              <span className="badge bg-slate-100 text-slate-600">Unavailable</span>
+                            )}
+                            {r.isPaused && (
+                              <span className="badge bg-amber-50 text-amber-700">Paused by landlord</span>
+                            )}
+                            {r.adminHidden && (
+                              <span className="badge bg-slate-800 text-white">Hidden by admin</span>
+                            )}
                           </div>
+                          {r.activeBooking && (
+                            <p className="text-xs text-blue-700 mt-1">
+                              Active tenancy: {r.activeBooking.tenant?.firstName
+                                ? `${r.activeBooking.tenant.firstName} ${r.activeBooking.tenant.lastName || ""}`.trim()
+                                : "Paid tenant"}
+                              {r.activeBooking.moveIn?.date ? ` · Move-in ${new Date(r.activeBooking.moveIn.date).toLocaleDateString("en-GB")}` : ""}
+                            </p>
+                          )}
                           <p className="text-sm text-slate-600 mt-1">
                             {r.locationName}{r.address ? `, ${r.address}` : ""} · <strong>{fmtRs(r.price)}/mo</strong> · Deposit: {fmtRs(r.deposit)}
                           </p>
@@ -506,9 +524,9 @@ export default function AdminDashboard() {
                         <button onClick={() => setSelectedRoom(r)} className="btn-secondary !py-1.5 !px-3 !text-xs">
                           <Eye size={13} /> Details
                         </button>
-                        <button onClick={() => toggleAvailability(r)} className="btn-secondary !py-1.5 !px-3 !text-xs">
-                          {r.isAvailable ? <EyeOff size={13} /> : <Eye size={13} />}
-                          {r.isAvailable ? "Hide" : "Show"}
+                        <button onClick={() => toggleAvailability(r)} title="Admin hide/show only affects listing visibility, never occupancy" className="btn-secondary !py-1.5 !px-3 !text-xs">
+                          {r.adminHidden ? <Eye size={13} /> : <EyeOff size={13} />}
+                          {r.adminHidden ? "Show" : "Hide"}
                         </button>
                         {status !== "approved" && (
                           <button onClick={() => verifyRoom(r._id, "approved")} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">
@@ -676,7 +694,7 @@ export default function AdminDashboard() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="font-bold text-ink">{b.room?.title || "Property"}</h3>
-                        <span className={`badge border ${statusBadge(b.status)}`}>{statusLabel(b.status)}</span>
+                        <span className={`badge border ${statusBadge(b.status, b.closeReason)}`}>{statusLabel(b.status, b.closeReason)}</span>
                         {b.agreement?.completedAt && (
                           <span className="badge bg-emerald-50 text-emerald-700">Agreement signed</span>
                         )}
@@ -823,7 +841,12 @@ export default function AdminDashboard() {
           <div className="bg-white rounded-xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-xl font-bold text-ink">{selectedRoom.title}</h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-xl font-bold text-ink">{selectedRoom.title}</h3>
+                  <span className={`badge capitalize ${ROOM_BADGE[selectedRoom.verificationStatus || "approved"] || ROOM_BADGE.draft}`}>
+                    {selectedRoom.verificationStatus || "approved"}
+                  </span>
+                </div>
                 <p className="text-sm text-slate-500">{selectedRoom.locationName}{selectedRoom.address ? `, ${selectedRoom.address}` : ""}</p>
               </div>
               <button onClick={() => setSelectedRoom(null)} className="p-2 rounded-lg hover:bg-slate-100"><X size={18} /></button>
@@ -840,6 +863,21 @@ export default function AdminDashboard() {
               <div><p className="text-slate-400">Deposit</p><p className="font-bold text-ink">{fmtRs(selectedRoom.deposit)}</p></div>
               <div><p className="text-slate-400">Bedrooms</p><p className="font-bold text-ink">{selectedRoom.bedrooms || 1}</p></div>
               <div><p className="text-slate-400">Furnished</p><p className="font-bold text-ink capitalize">{selectedRoom.furnished || "unfurnished"}</p></div>
+            </div>
+            <div className="text-xs bg-slate-50 rounded-xl p-3 space-y-1">
+              <p>
+                <span className="text-slate-400">Occupancy: </span>
+                <strong className="text-ink">{selectedRoom.activeBooking ? "Occupied (active paid tenancy)" : selectedRoom.isAvailable !== false ? "Vacant" : "Unavailable"}</strong>
+              </p>
+              <p>
+                <span className="text-slate-400">Listing visibility: </span>
+                <strong className="text-ink">
+                  {[
+                    selectedRoom.adminHidden ? "Hidden by admin" : null,
+                    selectedRoom.isPaused ? "Paused by landlord" : null,
+                  ].filter(Boolean).join(" · ") || "Visible (when vacant and verified)"}
+                </strong>
+              </p>
             </div>
             <div>
               <p className="text-xs font-bold uppercase text-slate-400 mb-1">Description</p>
@@ -868,14 +906,39 @@ export default function AdminDashboard() {
                 )}
               </div>
             )}
-            <div className="border-t border-slate-100 pt-4 flex flex-wrap justify-end gap-2">
-              <button onClick={() => { verifyRoom(selectedRoom._id, "approved"); setSelectedRoom(null); }} className="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">
-                <Check size={14} /> Approve
-              </button>
-              <button onClick={() => { verifyRoom(selectedRoom._id, "rejected"); setSelectedRoom(null); }} className="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">
-                <X size={14} /> Reject
-              </button>
-            </div>
+            {(() => {
+              const status = selectedRoom.verificationStatus || "approved";
+              return (
+                <div className="border-t border-slate-100 pt-4 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-slate-500">
+                    {status === "approved"
+                      ? "This listing is approved. Only Reject is available if you need to revoke approval."
+                      : status === "rejected"
+                        ? "This listing is rejected. Only Approve is available to restore it."
+                        : "This listing is waiting for verification."}
+                  </p>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {status !== "approved" && (
+                      <button
+                        onClick={async () => { if (await verifyRoom(selectedRoom._id, "approved")) setSelectedRoom(null); }}
+                        className="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+                      >
+                        <Check size={14} /> Approve
+                      </button>
+                    )}
+                    {status !== "rejected" && (
+                      <button
+                        onClick={async () => { if (await verifyRoom(selectedRoom._id, "rejected")) setSelectedRoom(null); }}
+                        className="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700"
+                      >
+                        <X size={14} /> Reject
+                      </button>
+                    )}
+                    <button onClick={() => setSelectedRoom(null)} className="btn-secondary !py-2 !px-4 !text-xs">Close</button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -905,8 +968,8 @@ export default function AdminDashboard() {
               </div>
             </div>
             <div className="space-y-2 text-sm">
-              <p><strong>Status:</strong> {statusLabel(selectedBooking.status)}</p>
-              <p><strong>Payment:</strong> {selectedBooking.payment?.receiptNo ? `${selectedBooking.payment.receiptNo} · ${fmtRs(selectedBooking.payment.amount)} (${selectedBooking.payment.method}${selectedBooking.payment.sandbox ? " sandbox" : ""})` : "Not paid yet"}</p>
+              <p><strong>Status:</strong> {statusLabel(selectedBooking.status, selectedBooking.closeReason)}</p>
+              <p><strong>Payment:</strong> {selectedBooking.payment?.refundRequired ? `Refund required · Txn ${selectedBooking.payment.transactionId || selectedBooking.payment.pidx || "—"} (${fmtRs(selectedBooking.payment.amount)})` : selectedBooking.payment?.receiptNo ? `${selectedBooking.payment.receiptNo} · ${fmtRs(selectedBooking.payment.amount)} (${selectedBooking.payment.method}${selectedBooking.payment.sandbox ? " sandbox" : ""})` : "Not paid yet"}</p>
               <p><strong>Agreement:</strong> Tenant {selectedBooking.agreement?.tenantSigned ? "✓ Signed" : "Pending"} · Landlord {selectedBooking.agreement?.landlordSigned ? "✓ Signed" : "Pending"}</p>
               <p><strong>Move-in:</strong> {selectedBooking.moveIn?.date ? fmtDate(selectedBooking.moveIn.date) : "Not set"}</p>
               <p><strong>Payout:</strong> {selectedBooking.payout?.status ? `${selectedBooking.payout.status} (${fmtRs(selectedBooking.payout.netAmount)})` : "—"}</p>

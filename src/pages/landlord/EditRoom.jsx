@@ -23,7 +23,6 @@ export default function EditRoom() {
     locationName: "",
     address: "",
     amenities: [],
-    isAvailable: true,
   });
   const [verificationStatus, setVerificationStatus] = useState("");
   const [verificationNote, setVerificationNote] = useState("");
@@ -52,7 +51,6 @@ export default function EditRoom() {
             locationName: room.locationName || "",
             address: room.address || "",
             amenities: room.amenities || [],
-            isAvailable: room.isAvailable !== false,
           });
           setVerificationStatus(room.verificationStatus || "");
           setVerificationNote(room.verificationNote || "");
@@ -215,15 +213,9 @@ export default function EditRoom() {
                 })}
               </div>
             </div>
-            <label className="flex items-center gap-2.5 text-sm font-medium text-slate-700">
-              <input
-                type="checkbox"
-                checked={roomData.isAvailable}
-                onChange={(e) => setRoomData((prev) => ({ ...prev, isAvailable: e.target.checked }))}
-                className="accent-ink h-4 w-4"
-              />
-              Available for tenants to book
-            </label>
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-600 leading-relaxed">
+              Room availability is managed automatically: a room becomes occupied when a tenant pays and is re-listed when you end the tenancy. Use <strong>Pause listing</strong> in My Rooms to temporarily hide it from search.
+            </div>
             <div className="flex gap-3 pt-2">
               <button type="submit" className="btn-primary">
                 <Save size={16} /> Save Changes

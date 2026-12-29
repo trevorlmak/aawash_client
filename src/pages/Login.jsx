@@ -4,6 +4,7 @@ import { LogIn, Mail, Lock } from "lucide-react";
 import toast from "react-hot-toast";
 import API from "../utils/api";
 import AuthLayout from "../components/AuthLayout";
+import PasswordInput from "../components/PasswordInput";
 
 export default function Login() {
   const [form, setForm] = useState({ email: "", password: "" });
@@ -76,17 +77,14 @@ export default function Login() {
                   Forgot password?
                 </Link>
               </div>
-              <div className="relative">
-                <Lock size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="password"
-                  value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
-                  placeholder="••••••••"
-                  className="input !pl-10"
-                  required
-                />
-              </div>
+              <PasswordInput
+                leftIcon={Lock}
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                placeholder="••••••••"
+                autoComplete="current-password"
+                required
+              />
             </div>
             <button type="submit" disabled={loading} className="btn-primary w-full">
               {loading ? "Signing in..." : "Sign In"}

@@ -66,7 +66,7 @@ export default function LandlordDashboard() {
   const pendingRooms = rooms.filter((r) => r.verificationStatus === "pending").length;
   const pendingVisits = visits.filter((v) => v.status === "Requested");
   const pendingBookings = bookings.filter((b) => b.status === "Applied");
-  const activeTenants = bookings.filter((b) => b.status === "Paid").length;
+  const activeTenants = bookings.filter((b) => b.status === "Paid" && !b.moveOut?.endedAt).length;
   const idStatus = profile?.identityVerification?.status || "unverified";
   const netTotal = (summary.netPending || 0) + (summary.netEligible || 0) + (summary.netReleased || 0);
 

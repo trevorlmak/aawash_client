@@ -7,6 +7,7 @@ import FilterBar, { DEFAULT_FILTERS } from "../components/FilterBar";
 import RoomCard from "../components/RoomCard";
 import Spinner from "../components/Spinner";
 import useMyBookings from "../hooks/useMyBookings";
+import { isActiveBooking } from "../utils/bookingStatus";
 
 export default function Rooms() {
   const [rooms, setRooms] = useState([]);
@@ -17,8 +18,9 @@ export default function Rooms() {
   const bookingByRoom = useMemo(() => {
     const map = new Map();
     myBookings.forEach((b) => {
+      if (!isActiveBooking(b)) return;
       const roomId = b.room?._id || b.room;
-      if (roomId) map.set(roomId.toString(), b);
+      if (roomId && !map.has(roomId.toString())) map.set(roomId.toString(), b);
     });
     return map;
   }, [myBookings]);

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Pencil, Trash2, MapPin, PlusSquare, ArrowRight, Send, ShieldCheck, AlertCircle, Clock } from "lucide-react";
+import { Pencil, Trash2, MapPin, PlusSquare, ArrowRight, Send, ShieldCheck, AlertCircle, Clock, Pause, Play, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import API from "../../utils/api";
@@ -13,11 +13,19 @@ const VERIFICATION_META = {
   draft: { label: "Draft", cls: "bg-slate-100 text-slate-600 border-slate-200", icon: Clock },
 };
 
+const roomOccupancy = (room) => {
+  if (room.activeBooking || room.isAvailable === false) return "occupied";
+  if (room.isPaused || room.adminHidden) return "paused";
+  return "available";
+};
+
 export default function MyRooms() {
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [showModal, setShowModal] = useState(false);
+  const [filter, setFilter] = useState("all");
+  const [pauseBusyId, setPauseBusyId] = useState(null);
 
   const fetchRooms = async () => {
     try {
@@ -54,6 +62,40 @@ export default function MyRooms() {
     }
   };
 
+  const togglePause = async (room) => {
+    setPauseBusyId(room._id);
+    try {
+      const token = localStorage.getItem("token");
+      const nextPaused = !room.isPaused;
+      const res = await fetch(`${API}/landlord/rooms/${room._id}/pause`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ isPaused: nextPaused }),
+      });
+      const data = await res.json();
+      if (!res.ok) return toast.error(data.message || "Failed to update listing");
+      toast.success(data.message || (nextPaused ? "Listing paused" : "Listing resumed"));
+      setRooms((prev) =>
+        prev.map((r) => (r._id === room._id ? { ...r, ...(data.room || {}), isPaused: nextPaused } : r))
+      );
+    } catch {
+      toast.error("Error updating listing pause state");
+    } finally {
+      setPauseBusyId(null);
+    }
+  };
+
+  const counts = {
+    all: rooms.length,
+    available: rooms.filter((r) => roomOccupancy(r) === "available").length,
+    occupied: rooms.filter((r) => roomOccupancy(r) === "occupied").length,
+    paused: rooms.filter((r) => roomOccupancy(r) === "paused").length,
+  };
+  const visibleRooms = filter === "all" ? rooms : rooms.filter((r) => roomOccupancy(r) === filter);
+
   const deleteRoom = async () => {
     try {
       const token = localStorage.getItem("token");
@@ -62,11 +104,12 @@ export default function MyRooms() {
         headers: { Authorization: `Bearer ${token}` },
       });
 
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         toast.success("Room deleted");
         setRooms((prev) => prev.filter((r) => r._id !== deleteTarget));
       } else {
-        toast.error("Failed to delete room");
+        toast.error(data.message || "Failed to delete room");
       }
     } catch {
       toast.error("Error deleting room");
@@ -84,7 +127,7 @@ export default function MyRooms() {
         <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
           <div>
             <h2 className="page-title">My Listed Rooms</h2>
-            <p className="page-subtitle">Edit, update or remove your listings.</p>
+            <p className="page-subtitle">Track occupancy, pause listings, or end tenancies to re-list automatically.</p>
           </div>
           <Link to="/landlord/add-room" className="btn-primary !py-2.5 !text-sm">
             <PlusSquare size={16} /> List Your Property
@@ -105,11 +148,45 @@ export default function MyRooms() {
             </Link>
           </div>
         ) : (
+          <>
+          <div className="flex flex-wrap items-center gap-2 mb-6">
+            {[
+              { key: "all", label: "All" },
+              { key: "available", label: "Available" },
+              { key: "occupied", label: "Occupied" },
+              { key: "paused", label: "Paused" },
+            ].map((tab) => (
+              <button
+                key={tab.key}
+                onClick={() => setFilter(tab.key)}
+                className={`px-3.5 py-2 rounded-xl text-sm font-semibold transition ${
+                  filter === tab.key
+                    ? "bg-ink text-white"
+                    : "bg-white text-slate-600 border border-slate-200 hover:border-slate-300"
+                }`}
+              >
+                {tab.label} <span className={filter === tab.key ? "text-white/70" : "text-slate-400"}>({counts[tab.key]})</span>
+              </button>
+            ))}
+          </div>
+
+          {visibleRooms.length === 0 ? (
+            <div className="empty-state">
+              <h3 className="font-bold text-slate-800 mb-1">No {filter} rooms</h3>
+              <p className="text-sm">None of your listings match this filter right now.</p>
+            </div>
+          ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {rooms.map((room) => {
+            {visibleRooms.map((room) => {
               const vStatus = room.verificationStatus || "approved";
               const vMeta = VERIFICATION_META[vStatus] || VERIFICATION_META.draft;
               const VIcon = vMeta.icon;
+              const occ = roomOccupancy(room);
+              const tenant = room.activeBooking?.tenant;
+              const tenantName = tenant && typeof tenant === "object"
+                ? `${tenant.firstName || ""} ${tenant.lastName || ""}`.trim()
+                : "";
+              const moveInDate = room.activeBooking?.moveIn?.date || room.activeBooking?.payment?.paidAt;
               return (
               <div key={room._id} className="card overflow-hidden flex flex-col">
                 <div className="relative">
@@ -124,6 +201,22 @@ export default function MyRooms() {
                   <span className="absolute top-3 right-3 badge bg-white text-accent shadow-sm">
                     Rs. {room.price?.toLocaleString()}
                   </span>
+                  <span
+                    className={`absolute bottom-3 left-3 badge shadow-sm ${
+                      occ === "occupied"
+                        ? "bg-slate-900 text-white"
+                        : occ === "paused"
+                          ? "bg-amber-500 text-white"
+                          : "bg-emerald-600 text-white"
+                    }`}
+                  >
+                    {occ === "occupied" ? "Occupied" : occ === "paused" ? "Paused" : "Available"}
+                  </span>
+                  {room.adminHidden && (
+                    <span className="absolute bottom-3 right-3 badge bg-white/95 text-slate-700 shadow-sm text-[11px]">
+                      Hidden by admin
+                    </span>
+                  )}
                 </div>
                 <div className="p-5 flex-1 flex flex-col">
                   <h3 className="font-bold text-slate-900 text-lg truncate">{room.title}</h3>
@@ -141,6 +234,35 @@ export default function MyRooms() {
                     <p className="text-sm text-slate-400 italic mt-1.5">No location set</p>
                   )}
 
+                  {occ === "occupied" && (
+                    <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 mt-3 text-xs text-slate-700 space-y-1">
+                      <p className="flex items-center gap-1.5 font-semibold text-slate-900">
+                        <Users size={13} className="text-accent" /> {tenantName ? `Tenant: ${tenantName}` : "Currently occupied"}
+                      </p>
+                      {moveInDate && (
+                        <p className="text-slate-500">
+                          {room.activeBooking?.moveIn?.date ? "Move-in" : "Paid on"}: {new Date(moveInDate).toLocaleDateString("en-GB")}
+                        </p>
+                      )}
+                      <Link to="/landlord/bookings" className="inline-block font-semibold text-accent hover:underline pt-0.5">
+                        Manage booking / End tenancy →
+                      </Link>
+                    </div>
+                  )}
+                  {occ === "paused" && (
+                    <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5 mt-3">
+                      {room.isPaused
+                        ? "Listing paused — hidden from search, map, and new applications."
+                        : "Hidden from search and new applications."}
+                      {room.adminHidden && " Also hidden by admin."}
+                    </p>
+                  )}
+                  {!room.isPaused && room.adminHidden && occ !== "occupied" && (
+                    <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-2.5 mt-3">
+                      Hidden by admin — this room will stay hidden from public listings until an admin unhides it.
+                    </p>
+                  )}
+
                   {vStatus === "rejected" && room.verificationNote && (
                     <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-2.5 mt-3">
                       Admin note: {room.verificationNote}
@@ -156,7 +278,21 @@ export default function MyRooms() {
                     </button>
                   )}
 
-                  <div className="border-t border-slate-100 mt-auto pt-4 flex items-center gap-2">
+                  <div className="border-t border-slate-100 mt-auto pt-4 space-y-2">
+                    <button
+                      onClick={() => togglePause(room)}
+                      disabled={pauseBusyId === room._id}
+                      title={room.isPaused ? "Make this listing visible in search again (when vacant)" : "Temporarily hide from search, map, applications and payments"}
+                      className={`w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-sm font-semibold border transition ${
+                        room.isPaused
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                          : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                      } disabled:opacity-60`}
+                    >
+                      {room.isPaused ? <Play size={14} /> : <Pause size={14} />}
+                      {pauseBusyId === room._id ? "Updating..." : room.isPaused ? "Resume Listing" : "Pause Listing"}
+                    </button>
+                    <div className="flex items-center gap-2">
                     <Link
                       to={`/landlord/edit-room/${room._id}`}
                       className="btn-secondary flex-1 !py-2 !text-sm"
@@ -172,12 +308,15 @@ export default function MyRooms() {
                     >
                       <Trash2 size={15} /> Delete
                     </button>
+                    </div>
                   </div>
                 </div>
               </div>
               );
             })}
           </div>
+          )}
+          </>
         )}
       </div>
 

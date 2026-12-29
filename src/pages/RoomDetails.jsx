@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   MapPin, Wifi, Car, Bath, ArrowLeft, Send, User, Tag, Home,
   XCircle, CalendarDays, BedDouble, BadgeCheck,
-  Video, Compass, ShieldCheck, FileText, CreditCard, DoorOpen, ExternalLink, MessageSquare,
+  Video, Compass, ShieldCheck, FileText, CreditCard, DoorOpen, ExternalLink, MessageSquare, Receipt,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import API from "../utils/api";
@@ -58,8 +58,14 @@ export default function RoomDetails() {
   const [myVisit, setMyVisit] = useState(null);
   const { bookings: myBookings, refresh: refreshBookings } = useMyBookings();
 
-  const myBooking = myBookings.find((b) => (b.room?._id || b.room) === id);
-  const activeBooking = myBooking && isActiveBooking(myBooking.status) ? myBooking : null;
+  const roomBookings = myBookings.filter((b) => (b.room?._id || b.room) === id);
+  const activeBooking = roomBookings.find((b) => isActiveBooking(b)) || null;
+  const myBooking =
+    roomBookings.find((b) => b.payment?.refundRequired || b.closeReason === "room_booked") ||
+    roomBookings[0] ||
+    null;
+  const listingPaused = Boolean(room?.isPaused || room?.adminHidden);
+  const listingOccupied = Boolean(room && room.isAvailable === false);
 
   const loadVisits = useCallback(async () => {
     const token = localStorage.getItem("token");
@@ -285,8 +291,16 @@ export default function RoomDetails() {
             <div className="card p-6 sm:p-8">
               <div className="flex flex-wrap items-center gap-2 mb-3">
                 <span className="badge bg-blue-50 text-accent capitalize"><Home size={13} /> {room.category || "Room"}</span>
-                <span className={`badge ${room.isAvailable ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
-                  {room.isAvailable ? "Available" : "Booked"}
+                <span
+                  className={`badge ${
+                    listingOccupied
+                      ? "bg-slate-100 text-slate-600"
+                      : listingPaused
+                        ? "bg-amber-50 text-amber-700"
+                        : "bg-emerald-50 text-emerald-700"
+                  }`}
+                >
+                  {listingOccupied ? "Booked" : listingPaused ? "Paused" : "Available"}
                 </span>
                 <span className="badge bg-slate-100 text-slate-700 capitalize">{room.furnished || "unfurnished"}</span>
                 <span className="badge bg-slate-100 text-slate-700">
@@ -407,20 +421,29 @@ export default function RoomDetails() {
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Your booking</span>
-                    <span className={`badge border ${statusBadge(activeBooking.status)}`}>
-                      {statusLabel(activeBooking.status)}
+                    <span className={`badge border ${statusBadge(activeBooking.status, activeBooking.closeReason)}`}>
+                      {statusLabel(activeBooking.status, activeBooking.closeReason)}
                     </span>
                   </div>
                   <p className="text-sm text-slate-600 leading-relaxed">
                     {activeBooking.status === "Applied"
                       ? "Waiting for the landlord's approval. We'll notify you as soon as they respond."
-                      : "Approved! Complete payment, sign the agreement, and check your move-in details."}
+                      : activeBooking.status === "Paid"
+                        ? "Payment confirmed! Sign the rental agreement and check your move-in details below."
+                        : "Approved! Complete payment, sign the agreement, and check your move-in details."}
                   </p>
                   <div className="space-y-2 mt-4">
-                    {["Approved", "Confirmed"].includes(activeBooking.status) && (
+                    {["Approved", "Confirmed"].includes(activeBooking.status) && !listingOccupied && !listingPaused && (
                       <Link to={`/pay/${activeBooking._id}`} className="btn-primary w-full !py-2.5 !text-sm">
                         <CreditCard size={15} /> Continue to Payment
                       </Link>
+                    )}
+                    {["Approved", "Confirmed"].includes(activeBooking.status) && (listingOccupied || listingPaused) && (
+                      <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+                        {listingPaused && !listingOccupied
+                          ? "This listing is temporarily paused. Payment will be available once the landlord resumes it."
+                          : "This room is no longer available for payment."}
+                      </p>
                     )}
                     {activeBooking.status === "Paid" && (
                       <>
@@ -429,6 +452,9 @@ export default function RoomDetails() {
                         </Link>
                         <Link to={`/move-in/${activeBooking._id}`} className="btn-secondary w-full !py-2.5 !text-sm">
                           <DoorOpen size={15} /> Move-in Details
+                        </Link>
+                        <Link to={`/pay/${activeBooking._id}`} className="btn-secondary w-full !py-2.5 !text-sm">
+                          <Receipt size={15} /> Payment Receipt
                         </Link>
                       </>
                     )}
@@ -446,6 +472,36 @@ export default function RoomDetails() {
                     )}
                   </div>
                 </div>
+              ) : listingPaused && !listingOccupied ? (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4 space-y-3">
+                  <p className="text-sm font-semibold text-slate-900">Listing temporarily paused</p>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    This listing is paused or temporarily unavailable right now, so new applications, visits, and payments are on hold. Check back later or browse other available rooms.
+                  </p>
+                  <Link to="/room" className="btn-primary w-full !py-2.5 !text-sm">
+                    Browse Available Rooms
+                  </Link>
+                </div>
+              ) : listingOccupied || listingPaused ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                  <p className="text-sm font-semibold text-slate-900">Room already booked</p>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    {myBooking?.payment?.refundRequired
+                      ? "This room was booked before your payment could be applied. Your payment has been flagged for refund."
+                      : myBooking?.closeReason === "room_booked"
+                        ? "This room was booked by another tenant, so your booking request was closed."
+                        : "This room has been booked and is no longer accepting applications or visit requests."}
+                  </p>
+                  {myBooking?.payment?.refundRequired ? (
+                    <Link to={`/pay/${myBooking._id}`} className="btn-primary w-full !py-2.5 !text-sm">
+                      <Receipt size={15} /> View Payment &amp; Refund Status
+                    </Link>
+                  ) : (
+                    <Link to="/room" className="btn-primary w-full !py-2.5 !text-sm">
+                      Browse Available Rooms
+                    </Link>
+                  )}
+                </div>
               ) : (
                 <>
                   <button onClick={handleApply} disabled={applying} className="btn-primary w-full">
@@ -461,7 +517,13 @@ export default function RoomDetails() {
               {!isLandlordOrAdmin && (
                 <div className="border-t border-slate-100 mt-6 pt-5">
                   <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Step 1 · Physical visit</p>
-                  {activeVisit ? (
+                  {(listingOccupied || listingPaused) && !activeVisit ? (
+                    <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3.5 leading-relaxed">
+                      {listingPaused && !listingOccupied
+                        ? "Visits are paused while this listing is temporarily unavailable."
+                        : "Visits are closed for this listing because the room has been booked."}
+                    </p>
+                  ) : activeVisit ? (
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-semibold text-slate-900">Visit request</span>
