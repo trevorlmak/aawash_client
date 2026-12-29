@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   MapPin, ClipboardList, BedDouble, CalendarDays,
-  ArrowUpRight, MessageSquare, Clock, CheckCircle2,
+  ArrowUpRight, MessageSquare, Clock, CheckCircle2, Heart,
 } from "lucide-react";
 import API from "../../utils/api";
 import Navbar from "../../components/Navbar";
@@ -13,7 +13,8 @@ const cards = [
   { to: "/room", title: "Browse Listings", desc: "Find rooms, flats & houses", icon: BedDouble, tile: "bg-amber-100 text-amber-900" },
   { to: "/tenant/visits", title: "My Visits", desc: "Track scheduled property tours", icon: CalendarDays, tile: "bg-violet-100 text-violet-900" },
   { to: "/tenant/bookings", title: "My Bookings", desc: "Manage your reservations", icon: ClipboardList, tile: "bg-blue-100 text-blue-900" },
-  { to: "/map", title: "Map View", desc: "Explore locations visually", icon: MapPin, tile: "bg-rose-100 text-rose-900" },
+  { to: "/tenant/favorites", title: "Saved Rooms", desc: "Compare your wishlist anytime", icon: Heart, tile: "bg-rose-100 text-rose-900" },
+  { to: "/map", title: "Map View", desc: "Explore locations visually", icon: MapPin, tile: "bg-orange-100 text-orange-900" },
   { to: "/chat", title: "Messages", desc: "Chat directly with landlords", icon: MessageSquare, tile: "bg-emerald-100 text-emerald-900" },
 ];
 

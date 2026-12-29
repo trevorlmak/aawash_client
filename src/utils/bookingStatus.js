@@ -39,10 +39,32 @@ export const statusBadge = (status, closeReason) => {
   if (status === "Cancelled" && closeReason === "room_booked") {
     return "bg-slate-100 text-slate-600 border-slate-200";
   }
+  if (status === "Cancelled" && (closeReason === "payment_expired" || closeReason === "application_expired")) {
+    return "bg-amber-50 text-amber-800 border-amber-200";
+  }
   return STATUS_META[status]?.badge || "bg-slate-100 text-slate-700 border-slate-200";
 };
 
 export const statusLabel = (status, closeReason) => {
   if (status === "Cancelled" && closeReason === "room_booked") return "Closed";
+  if (status === "Cancelled" && closeReason === "payment_expired") return "Payment expired";
+  if (status === "Cancelled" && closeReason === "application_expired") return "Expired";
   return STATUS_META[status]?.label || status;
+};
+
+export const formatDeadline = (date) => {
+  if (!date) return null;
+  const target = new Date(date).getTime();
+  if (!Number.isFinite(target)) return null;
+  const diff = target - Date.now();
+  if (diff <= 0) return "Expired";
+  const hours = Math.floor(diff / (60 * 60 * 1000));
+  const mins = Math.floor((diff % (60 * 60 * 1000)) / (60 * 1000));
+  if (hours >= 24) {
+    const days = Math.floor(hours / 24);
+    const remH = hours % 24;
+    return `${days}d ${remH}h left`;
+  }
+  if (hours >= 1) return `${hours}h ${mins}m left`;
+  return `${Math.max(1, mins)}m left`;
 };

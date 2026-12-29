@@ -52,6 +52,7 @@ export default function AdminDashboard() {
   const [users, setUsers] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [visits, setVisits] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
@@ -66,12 +67,13 @@ export default function AdminDashboard() {
     try {
       const token = localStorage.getItem("token");
       const headers = { Authorization: `Bearer ${token}` };
-      const [oRes, rRes, uRes, bRes, vRes] = await Promise.all([
+      const [oRes, rRes, uRes, bRes, vRes, aRes] = await Promise.all([
         fetch(`${API}/admin/overview`, { headers }),
         fetch(`${API}/admin/rooms`, { headers }),
         fetch(`${API}/admin/users`, { headers }),
         fetch(`${API}/admin/bookings`, { headers }),
         fetch(`${API}/admin/visits`, { headers }),
+        fetch(`${API}/admin/audit-logs`, { headers }),
       ]);
       if (!oRes.ok || !rRes.ok || !uRes.ok || !bRes.ok || !vRes.ok) {
         throw new Error("Admin access required");
@@ -81,6 +83,7 @@ export default function AdminDashboard() {
       setUsers(await uRes.json());
       setBookings(await bRes.json());
       setVisits(await vRes.json());
+      if (aRes.ok) setAuditLogs((await aRes.json()).logs || []);
     } catch (err) {
       toast.error(err.message || "Failed to load admin data");
     } finally {
@@ -216,6 +219,16 @@ export default function AdminDashboard() {
     });
   }, [paidBookings, filter, q]);
 
+  const filteredAuditLogs = useMemo(() => {
+    return auditLogs.filter((log) => {
+      if (filter !== "all" && log.targetType !== filter) return false;
+      if (!q) return true;
+      return `${log.action} ${log.actorName || ""} ${log.actorEmail || ""} ${log.targetLabel || ""} ${log.targetId || ""} ${JSON.stringify(log.details || {})}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [auditLogs, filter, q]);
+
   const tabs = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "properties", label: "Properties", count: overview?.rooms?.pending, icon: Building2 },
@@ -224,6 +237,7 @@ export default function AdminDashboard() {
     { id: "bookings", label: "Bookings", icon: ClipboardList },
     { id: "visits", label: "Visits", icon: CalendarDays },
     { id: "payouts", label: "Payouts", count: overview?.financials?.openPayoutsCount, icon: Wallet },
+    { id: "audit", label: "Audit Logs", icon: Clock },
   ];
 
   const filterBar = (options, placeholder) => (
@@ -829,6 +843,56 @@ export default function AdminDashboard() {
                     </div>
                   );
                 })
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* AUDIT LOGS TAB */}
+        {!loading && tab === "audit" && (
+          <div>
+            {filterBar(
+              [
+                ["all", `All (${auditLogs.length})`],
+                ["Room", "Rooms"],
+                ["User", "Users & IDs"],
+                ["Booking", "Payouts"],
+                ["Visit", "Visits"],
+              ],
+              "Search action, admin, target, note or reference..."
+            )}
+            <div className="space-y-3">
+              {filteredAuditLogs.length === 0 ? (
+                <div className="empty-state"><p className="text-sm">No admin audit logs recorded yet.</p></div>
+              ) : (
+                filteredAuditLogs.map((log) => (
+                  <div key={log._id} className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="badge bg-ink text-white">{log.action}</span>
+                        <span className="badge bg-slate-100 text-slate-700">{log.targetType}</span>
+                        <span className="text-xs text-slate-400">
+                          {log.createdAt ? new Date(log.createdAt).toLocaleString("en-GB") : "—"}
+                        </span>
+                      </div>
+                      <p className="text-sm font-semibold text-ink mt-1.5 truncate">
+                        {log.targetLabel || log.targetId || "—"}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        By <strong>{log.actorName || log.actorEmail || "Admin"}</strong>
+                        {log.actorEmail && log.actorName ? ` (${log.actorEmail})` : ""}
+                      </p>
+                      {log.details && Object.keys(log.details).length > 0 && (
+                        <p className="text-xs text-slate-600 mt-1 break-all">
+                          {Object.entries(log.details)
+                            .filter(([, v]) => v !== "" && v !== undefined && v !== null)
+                            .map(([k, v]) => `${k}: ${v}`)
+                            .join(" · ")}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ))
               )}
             </div>
           </div>

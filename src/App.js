@@ -14,6 +14,7 @@ import Profile from "./pages/Profile";
 import EditProfile from "./pages/EditProfile";
 import TenantDashboard from "./pages/tenant/TenantDashboard";
 import Bookings from "./pages/tenant/Bookings";
+import Favorites from "./pages/tenant/Favorites";
 import LandlordDashboard from "./pages/landlord/LandlordDashboard";
 import AddRoom from "./pages/landlord/AddRoom";
 import EditRoom from "./pages/landlord/EditRoom";
@@ -84,6 +85,7 @@ export default function App() {
         <Route path="/tenant/dashboard" element={<ProtectedRoute allowedRoles={["tenant"]}><TenantDashboard /></ProtectedRoute>} />
         <Route path="/tenant/bookings" element={<ProtectedRoute allowedRoles={["tenant"]}><Bookings /></ProtectedRoute>} />
         <Route path="/tenant/visits" element={<ProtectedRoute allowedRoles={["tenant"]}><TenantVisits /></ProtectedRoute>} />
+        <Route path="/tenant/favorites" element={<ProtectedRoute allowedRoles={["tenant"]}><Favorites /></ProtectedRoute>} />
 
         <Route path="/landlord/dashboard" element={<ProtectedRoute allowedRoles={["landlord"]}><LandlordDashboard /></ProtectedRoute>} />
         <Route path="/landlord/add-room" element={<ProtectedRoute allowedRoles={["landlord"]}><AddRoom /></ProtectedRoute>} />

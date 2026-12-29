@@ -181,6 +181,9 @@ export default function Navbar() {
                   <Link to="/tenant/visits" className="block py-1.5 text-sm text-slate-700 hover:text-accent">
                     My Visits
                   </Link>
+                  <Link to="/tenant/favorites" className="block py-1.5 text-sm text-slate-700 hover:text-accent">
+                    Saved / Wishlist
+                  </Link>
                 </>
               )}
               {user.role === "landlord" && (
@@ -286,6 +289,7 @@ export default function Navbar() {
                   <Link to="/tenant/dashboard" className="block py-1 text-accent">Tenant Dashboard</Link>
                   <Link to="/tenant/bookings" className="block py-1 text-slate-600">My Bookings</Link>
                   <Link to="/tenant/visits" className="block py-1 text-slate-600">My Visits</Link>
+                  <Link to="/tenant/favorites" className="block py-1 text-slate-600">Saved / Wishlist</Link>
                 </>
               )}
               {user.role === "landlord" && (

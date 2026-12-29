@@ -1,18 +1,23 @@
 import React from "react";
 import { motion } from "framer-motion";
-import { MapPin, Wifi, Car, Bath, ArrowUpRight, BedDouble, BadgeCheck, Sofa } from "lucide-react";
+import { MapPin, Wifi, Car, Bath, ArrowUpRight, BedDouble, BadgeCheck, Sofa, Heart } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
 import "swiper/css/pagination";
 import { Pagination } from "swiper/modules";
 import { isActiveBooking, statusBadge, statusLabel } from "../utils/bookingStatus";
+import useFavorites from "../hooks/useFavorites";
 
 const amenityIcons = { WiFi: Wifi, Parking: Car, "Attached Bathroom": Bath };
 
 export default function RoomCard({ room, booking }) {
   const navigate = useNavigate();
   const activeBooking = booking && isActiveBooking(booking) ? booking : null;
+  const { isFavorite, toggleFavorite } = useFavorites();
+  const saved = isFavorite(room._id);
+  const role = localStorage.getItem("role");
+  const showHeart = !role || role === "tenant";
 
   return (
     <motion.div
@@ -50,7 +55,21 @@ export default function RoomCard({ room, booking }) {
             </span>
           )}
         </div>
-        <div className="absolute top-3 right-3 flex flex-col items-end gap-1.5">
+        <div className="absolute top-3 right-3 flex flex-col items-end gap-1.5 z-10">
+          {showHeart && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleFavorite(room._id, () => navigate("/login"));
+              }}
+              aria-label={saved ? "Remove from wishlist" : "Save to wishlist"}
+              title={saved ? "Remove from wishlist" : "Save to wishlist"}
+              className="h-8 w-8 rounded-full bg-white/95 shadow-sm flex items-center justify-center hover:scale-105 transition"
+            >
+              <Heart size={15} className={saved ? "fill-rose-500 text-rose-500" : "text-slate-600"} />
+            </button>
+          )}
           <span className="badge bg-ink text-white shadow-sm">
             Rs. {room.price?.toLocaleString()}
           </span>

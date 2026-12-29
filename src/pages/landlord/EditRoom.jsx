@@ -4,6 +4,7 @@ import { ArrowLeft, Save } from "lucide-react";
 import toast from "react-hot-toast";
 import API from "../../utils/api";
 import Navbar from "../../components/Navbar";
+import PropertyImageManager from "../../components/PropertyImageManager";
 
 export default function EditRoom() {
   const { roomId } = useParams();
@@ -26,6 +27,9 @@ export default function EditRoom() {
   });
   const [verificationStatus, setVerificationStatus] = useState("");
   const [verificationNote, setVerificationNote] = useState("");
+  const [imageItems, setImageItems] = useState([]);
+  const [initialImages, setInitialImages] = useState([]);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const fetchRoom = async () => {
@@ -54,6 +58,9 @@ export default function EditRoom() {
           });
           setVerificationStatus(room.verificationStatus || "");
           setVerificationNote(room.verificationNote || "");
+          const imgs = room.images || [];
+          setInitialImages(imgs);
+          setImageItems(imgs.map((url, idx) => ({ id: `existing_${idx}_${url}`, kind: "existing", url })));
         }
       } catch {
         toast.error("Failed to fetch room data");
@@ -79,6 +86,7 @@ export default function EditRoom() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSaving(true);
     try {
       const token = localStorage.getItem("token");
       const res = await fetch(`${API}/landlord/edit-room/${roomId}`, {
@@ -91,14 +99,50 @@ export default function EditRoom() {
       });
 
       const data = await res.json();
-      if (res.ok) {
-        toast.success("Room updated successfully");
-        navigate("/landlord/my-rooms");
-      } else {
+      if (!res.ok) {
         toast.error(data.message || "Failed to update room");
+        return;
       }
+
+      const hasNewFiles = imageItems.some((item) => item.kind === "new");
+      const currentUrls = imageItems.map((item) => (item.kind === "existing" ? item.url : null));
+      const orderChanged =
+        hasNewFiles ||
+        currentUrls.length !== initialImages.length ||
+        currentUrls.some((url, idx) => url !== initialImages[idx]);
+
+      if (orderChanged) {
+        const formData = new FormData();
+        let fileIndex = 0;
+        const order = imageItems.map((item) => {
+          if (item.kind === "existing") {
+            return { kind: "existing", url: item.url };
+          }
+          formData.append("images", item.file);
+          const entry = { kind: "new", fileIndex };
+          fileIndex += 1;
+          return entry;
+        });
+        formData.append("order", JSON.stringify(order));
+
+        const imgRes = await fetch(`${API}/landlord/rooms/${roomId}/images`, {
+          method: "PUT",
+          headers: { Authorization: `Bearer ${token}` },
+          body: formData,
+        });
+        const imgData = await imgRes.json();
+        if (!imgRes.ok) {
+          toast.error(imgData.message || "Room details saved, but image update failed");
+          return;
+        }
+      }
+
+      toast.success("Room updated successfully");
+      navigate("/landlord/my-rooms");
     } catch {
       toast.error("Error updating room");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -213,12 +257,15 @@ export default function EditRoom() {
                 })}
               </div>
             </div>
+            <div className="pt-1">
+              <PropertyImageManager items={imageItems} onChange={setImageItems} />
+            </div>
             <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-600 leading-relaxed">
               Room availability is managed automatically: a room becomes occupied when a tenant pays and is re-listed when you end the tenancy. Use <strong>Pause listing</strong> in My Rooms to temporarily hide it from search.
             </div>
             <div className="flex gap-3 pt-2">
-              <button type="submit" className="btn-primary">
-                <Save size={16} /> Save Changes
+              <button type="submit" disabled={saving} className="btn-primary">
+                <Save size={16} /> {saving ? "Saving..." : "Save Changes"}
               </button>
               <button type="button" onClick={() => navigate("/landlord/my-rooms")} className="btn-secondary">
                 Cancel

@@ -2,8 +2,9 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import API from "../../utils/api";
-import { UploadCloud, CheckSquare, MapPin, XCircle, ArrowLeft } from "lucide-react";
+import { UploadCloud, CheckSquare, MapPin, ArrowLeft } from "lucide-react";
 import Navbar from "../../components/Navbar";
+import PropertyImageManager from "../../components/PropertyImageManager";
 import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
@@ -69,7 +70,7 @@ export default function AddRoom() {
   const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
   const [location, setLocation] = useState(null);
-  const [images, setImages] = useState([]);
+  const [imageItems, setImageItems] = useState([]);
   const [videoFile, setVideoFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
@@ -93,19 +94,6 @@ export default function AddRoom() {
     }));
   };
 
-  const handleImageUpload = (e) => {
-    const files = Array.from(e.target.files);
-    if (images.length + files.length > 5) {
-      toast.error("You can upload a maximum of 5 images.");
-      return;
-    }
-    setImages((prev) => [...prev, ...files]);
-  };
-
-  const removeImage = (index) => {
-    setImages((prev) => prev.filter((_, i) => i !== index));
-  };
-
   const submitProperty = async (submitForVerification) => {
     if (!location || !city || !address) {
       toast.error("Please select a location from the map and city/address.");
@@ -127,7 +115,10 @@ export default function AddRoom() {
           formData.append(key, val);
         }
       });
-      images.forEach((img) => formData.append("images", img));
+      imageItems.forEach((item) => {
+        if (item.kind === "new" && item.file) formData.append("images", item.file);
+      });
+      formData.append("coverIndex", "0");
       if (videoFile) formData.append("video", videoFile);
 
       const token = localStorage.getItem("token");
@@ -341,31 +332,7 @@ export default function AddRoom() {
               </div>
             </div>
 
-            <div>
-              <label className="label">Upload Images (Max 5)</label>
-              <label className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-slate-200 rounded-xl p-6 cursor-pointer hover:border-slate-400 hover:bg-slate-50 transition">
-                <UploadCloud size={26} className="text-accent" />
-                <span className="text-sm font-semibold text-slate-700">Click to choose photos</span>
-                <span className="text-xs text-slate-400">JPG, PNG · up to 5 images</span>
-                <input type="file" accept="image/*" multiple onChange={handleImageUpload} className="hidden" />
-              </label>
-              {images.length > 0 && (
-                <div className="flex flex-wrap gap-3 mt-4">
-                  {images.map((img, i) => (
-                    <div key={i} className="relative w-24 h-24">
-                      <img src={URL.createObjectURL(img)} alt={`preview-${i}`} className="w-full h-full object-cover rounded-xl border border-slate-200" />
-                      <button
-                        type="button"
-                        onClick={() => removeImage(i)}
-                        className="absolute -top-2 -right-2 bg-rose-600 rounded-full p-1 text-white shadow"
-                      >
-                        <XCircle size={16} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            <PropertyImageManager items={imageItems} onChange={setImageItems} />
           </div>
 
           <div className="flex flex-wrap gap-3">

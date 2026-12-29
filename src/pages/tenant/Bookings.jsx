@@ -6,7 +6,7 @@ import API from "../../utils/api";
 import Navbar from "../../components/Navbar";
 import Spinner from "../../components/Spinner";
 import useMyBookings from "../../hooks/useMyBookings";
-import { statusBadge, statusLabel } from "../../utils/bookingStatus";
+import { formatDeadline, statusBadge, statusLabel } from "../../utils/bookingStatus";
 
 const CANCELLABLE = ["Applied", "Approved", "Confirmed"];
 
@@ -100,12 +100,18 @@ export default function Bookings() {
 
                   {b.status === "Applied" && (
                     <p className="text-xs text-slate-500 mt-3">
-                      Waiting for the landlord to review your request.
+                      Waiting for the landlord to review your request
+                      {b.applicationDeadline ? ` · Expires ${new Date(b.applicationDeadline).toLocaleString("en-GB")} (${formatDeadline(b.applicationDeadline)})` : ""}.
                     </p>
                   )}
                   {["Approved", "Confirmed"].includes(b.status) && (
                     <p className="text-xs text-slate-500 mt-3">
                       Approved! Review the price breakdown and complete payment to confirm your booking.
+                      {b.paymentDeadline && (
+                        <span className="ml-1 font-semibold text-amber-700">
+                          Pay within {formatDeadline(b.paymentDeadline)} (by {new Date(b.paymentDeadline).toLocaleString("en-GB")}).
+                        </span>
+                      )}
                     </p>
                   )}
                   {["Approved", "Confirmed"].includes(b.status) && b.room?.isPaused && (
@@ -128,6 +134,16 @@ export default function Bookings() {
                   {b.closeReason === "room_booked" && (
                     <p className="text-xs text-slate-500 mt-3">
                       This room was booked by another tenant, so your application was closed.
+                    </p>
+                  )}
+                  {b.closeReason === "payment_expired" && (
+                    <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-3">
+                      Your approved booking expired because payment was not completed before the deadline. You can re-apply if the room is still listed.
+                    </p>
+                  )}
+                  {b.closeReason === "application_expired" && (
+                    <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-3">
+                      This application expired because it was not reviewed in time. You can submit a new request if the room is still available.
                     </p>
                   )}
                   {b.payment?.refundRequired && (

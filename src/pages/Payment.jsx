@@ -8,6 +8,7 @@ import toast from "react-hot-toast";
 import API from "../utils/api";
 import Navbar from "../components/Navbar";
 import Spinner from "../components/Spinner";
+import { formatDeadline } from "../utils/bookingStatus";
 
 function getTokenUserId() {
   try {
@@ -207,6 +208,25 @@ export default function Payment() {
           <div className="mb-6 rounded-xl border border-rose-200 bg-rose-50 p-4 flex items-start gap-2.5 text-sm text-rose-800">
             <AlertCircle size={18} className="shrink-0 mt-0.5" />
             <span>{paymentError}</span>
+          </div>
+        )}
+
+        {["Approved", "Confirmed"].includes(booking?.status) && booking?.paymentDeadline && (
+          <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 flex items-start gap-2.5 text-sm text-amber-900">
+            <AlertCircle size={18} className="shrink-0 mt-0.5" />
+            <span>
+              Payment deadline: <strong>{new Date(booking.paymentDeadline).toLocaleString("en-GB")}</strong>{" "}
+              ({formatDeadline(booking.paymentDeadline)}). Complete payment before then to keep this reservation.
+            </span>
+          </div>
+        )}
+
+        {booking?.closeReason === "payment_expired" && (
+          <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 flex items-start gap-2.5 text-sm text-amber-900">
+            <AlertCircle size={18} className="shrink-0 mt-0.5" />
+            <span>
+              This booking expired because the payment deadline passed. Please apply again if the room is still available.
+            </span>
           </div>
         )}
 

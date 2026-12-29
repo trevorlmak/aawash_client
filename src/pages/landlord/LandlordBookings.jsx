@@ -5,7 +5,7 @@ import toast from "react-hot-toast";
 import API from "../../utils/api";
 import Navbar from "../../components/Navbar";
 import Spinner from "../../components/Spinner";
-import { statusBadge, statusLabel } from "../../utils/bookingStatus";
+import { formatDeadline, statusBadge, statusLabel } from "../../utils/bookingStatus";
 
 const todayLocal = () => {
   const d = new Date();
@@ -173,6 +173,26 @@ export default function LandlordBookings() {
                     {b.closeReason === "room_booked" && (
                       <p className="text-xs text-slate-500 mt-1">
                         Closed automatically because another tenant booked this room.
+                      </p>
+                    )}
+                    {b.closeReason === "payment_expired" && (
+                      <p className="text-xs text-amber-700 font-medium mt-1">
+                        Expired: tenant did not complete payment before the deadline.
+                      </p>
+                    )}
+                    {b.closeReason === "application_expired" && (
+                      <p className="text-xs text-amber-700 font-medium mt-1">
+                        Expired: application was not reviewed before the deadline.
+                      </p>
+                    )}
+                    {b.status === "Applied" && b.applicationDeadline && (
+                      <p className="text-xs text-slate-500 mt-1">
+                        Review deadline: {formatDeadline(b.applicationDeadline)}
+                      </p>
+                    )}
+                    {["Approved", "Confirmed"].includes(b.status) && b.paymentDeadline && (
+                      <p className="text-xs text-amber-700 font-medium mt-1">
+                        Payment due: {formatDeadline(b.paymentDeadline)}
                       </p>
                     )}
                     {b.payment?.refundRequired && (

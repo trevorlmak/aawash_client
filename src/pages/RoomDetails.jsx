@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   MapPin, Wifi, Car, Bath, ArrowLeft, Send, User, Tag, Home,
-  XCircle, CalendarDays, BedDouble, BadgeCheck,
+  XCircle, CalendarDays, BedDouble, BadgeCheck, Heart,
   Video, Compass, ShieldCheck, FileText, CreditCard, DoorOpen, ExternalLink, MessageSquare, Receipt,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -10,6 +10,7 @@ import API from "../utils/api";
 import Navbar from "../components/Navbar";
 import Spinner from "../components/Spinner";
 import useMyBookings from "../hooks/useMyBookings";
+import useFavorites from "../hooks/useFavorites";
 import { isActiveBooking, statusBadge, statusLabel } from "../utils/bookingStatus";
 
 const amenityIcons = { WiFi: Wifi, Parking: Car, "Attached Bathroom": Bath };
@@ -57,6 +58,8 @@ export default function RoomDetails() {
   const [visiting, setVisiting] = useState(false);
   const [myVisit, setMyVisit] = useState(null);
   const { bookings: myBookings, refresh: refreshBookings } = useMyBookings();
+  const { isFavorite, toggleFavorite } = useFavorites();
+  const isSaved = isFavorite(id);
 
   const roomBookings = myBookings.filter((b) => (b.room?._id || b.room) === id);
   const activeBooking = roomBookings.find((b) => isActiveBooking(b)) || null;
@@ -221,12 +224,28 @@ export default function RoomDetails() {
     <div className="page-shell">
       <Navbar />
       <div className="page-container max-w-6xl">
-        <Link
-          to="/room"
-          className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-accent mb-6"
-        >
-          <ArrowLeft size={16} /> Back to listings
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+          <Link
+            to="/room"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-accent"
+          >
+            <ArrowLeft size={16} /> Back to listings
+          </Link>
+          {!isLandlordOrAdmin && (
+            <button
+              type="button"
+              onClick={() => toggleFavorite(id, () => navigate("/login"))}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-sm font-semibold transition ${
+                isSaved
+                  ? "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
+                  : "bg-white text-slate-700 border-slate-200 hover:border-slate-300"
+              }`}
+            >
+              <Heart size={15} className={isSaved ? "fill-rose-500 text-rose-500" : ""} />
+              {isSaved ? "Saved" : "Save"}
+            </button>
+          )}
+        </div>
 
         {/* Step guide */}
         <div className="card p-4 mb-6 overflow-x-auto">
